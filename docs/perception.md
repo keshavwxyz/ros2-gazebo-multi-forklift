@@ -31,6 +31,10 @@ only code that decides if a payload is acceptable.
 | BOX_B | PICK_02 (0.0, −4.6) | SHELF_03 | `BOX_B:SHELF_03` |
 | BOX_C | PICK_03 (3.0, −4.6) | SHELF_02 | `BOX_C:SHELF_02` |
 
+The other missions (`racks`, `racks_east`, `racks_pick`, `carry`) add boxes in the same way. In
+the `carry` mission, one rigid load of 2.4 m has one QR code for each half (`BOX_M1`, `BOX_M2`),
+and each forklift reads the code of its own half ([two_robot_carry.md](two_robot_carry.md)).
+
 The code makes the payload as `<id>:<destination>`. Nobody writes it manually, so it cannot be
 different from the configuration. Validation results (`QrDetection.rejection_reason` starts
 with the status):
@@ -54,17 +58,21 @@ each test decoy. Each model has:
 * a pallet with three stringers and two 0.25 m fork pockets;
 * a 0.6 m box;
 * a texture with the real QR code (OpenCV encoder, error correction M, version 1 = 21×21
-  modules).
+  modules for the payloads of the default mission; a longer payload gets a bigger version).
 
-The symbol is 0.30 m with a quiet zone of 4 modules (0.414 m label). It is at the center of the
-box front, 0.40 m above the floor. `gazebo.launch.py` spawns the loads at their configured
+The joint load of the `carry` mission is one model with one QR code for each half. The symbol
+is 0.30 m with a quiet zone of 4 modules (0.414 m label for version 1). It is at the center of
+the box front, 0.40 m above the floor (a load on a rack deck has the deck height added). `gazebo.launch.py` spawns the loads at their configured
 pickup poses. It does not start if the payload in a model does not agree with the mission.
 `test_load_models.py` compares the models in the repository with a new generation.
 
 ## Detection and decoding (`qr_detection.py`)
-1. **Locate** all the symbols with `cv2.QRCodeDetector.detectMulti`.
-2. **Decode each symbol on its own crop** (2× larger if the crop is less than 90 px). A decode
-   is accepted only if its corners agree with the located symbol.
+1. **Locate** all the symbols with `cv2.QRCodeDetector.detectMulti`. If this finds nothing, the
+   code tries `detect` (one symbol). If this also finds nothing, it searches four overlapping
+   parts of the image (upper, lower, left, right). The locator often finds nothing when two
+   symbols are in the view, one above the other (two decks of a rack) or side by side.
+2. **Decode each symbol on its own crop** (2× larger if the symbol is less than 90 px wide). A
+   decode is accepted only if its corners agree with the located symbol.
 3. **Rectified fallback:** if the crop does not decode, warp the located quad to a square in
    front view and decode again. This solves the steep downward view at short range.
 4. The node also reports symbols that it locates but cannot decode (payload `''`, status
@@ -77,7 +85,8 @@ the printed edge length (0.30 m) and the `camera_info` intrinsics. The function 
 planar solutions. The node keeps the solution that is physically valid (in front of the camera,
 face toward the camera) and has the lowest reprojection error. Output: the QR frame (x right,
 y up, z out of the face) in `camera_optical_frame`. The subscribers change it with TF.
-`confidence` uses the apparent size and the reprojection error.
+`confidence` uses the apparent size and the reprojection error. It is 0 if the symbol did not
+decode.
 
 **Assumptions:** the intrinsics are correct (exact in the simulation; a real camera needs
 calibration), the label is flat and printed at exactly 0.30 m (the distance changes linearly
@@ -88,16 +97,18 @@ Gazebo).
 
 | Topic | Type | Notes |
 |---|---|---|
-| `/camera/image_raw` (in) | `sensor_msgs/Image` | RELIABLE, depth 1 (refer to [sensor_setup.md](sensor_setup.md)) |
+| `/camera/image_raw` (in) | `sensor_msgs/Image` | RELIABLE, depth 1 (refer to [sensor_setup.md](sensor_setup.md)). The camera is on the fork carriage. |
 | `/camera/camera_info` (in) | `sensor_msgs/CameraInfo` | intrinsics for PnP |
 | `/perception/qr_detections` (out) | `forklift_interfaces/QrDetectionArray` | One for each processed frame, **also empty frames**, with the image time stamp |
 | `/perception/qr_debug` (out) | `sensor_msgs/Image` | Annotated image; rendered only when there is a subscriber |
 
-The task manager gets the detections by subscription (the latest array shows what is visible
-now). The parameters are in `forklift_perception/config/qr_detector.yaml`.
+The task manager and the `load_handler` get the detections by subscription (the latest array
+shows what is visible now). Each robot has its own `qr_detector` in its namespace (for example
+`/forklift_1/perception/qr_detections`). The parameters are in
+`forklift_perception/config/qr_detector.yaml`.
 
 ## Measured performance (Gazebo, robot moves straight to BOX_B)
-The camera is 2.0 m high and 40° down; 1280×720, 70° HFOV.
+The camera is 2.0 m high (lift down) and 40° down; 1280×720, 70° HFOV.
 
 | Distance to the QR code | View angle | Symbol size | Decoded | Distance error (median) |
 |---|---|---|---|---|
@@ -137,23 +148,23 @@ measurement.
    (16/23 → 24/24 frames).
 
 ## Tests
-* `forklift_task_manager/test/test_mission_config.py` (39): configuration validation, all
-  payload results.
-* `forklift_perception/test/test_qr_pipeline.py` (35): generation, decoding (one code, many
+* `forklift_task_manager/test/test_mission_config.py` (65): configuration validation, all
+  payload results, joint loads.
+* `forklift_perception/test/test_qr_pipeline.py` (38): generation, decoding (one code, many
   codes, damaged, far), refusal of decoded payloads that are not valid, pose accuracy at
   1.2–3.0 m and ±25° yaw (≤ 1 cm + 1%, ≤ 3°), noise and blur, exact-projection check,
-  quaternion conversion.
+  quaternion conversion, tile search.
 * `forklift_perception/test/test_qr_node_launch.py` (4, no simulator): the real node gets
   synthetic images through ROS.
-* `forklift_simulation/test/test_load_models.py` (5): the models in the repository agree with
+* `forklift_simulation/test/test_load_models.py` (7): the models in the repository agree with
   the generator and the mission.
-* `forklift_test/test/test_sim_perception.py` (4, Gazebo): decoys are refused; BOX_A/B/C are
-  identified with a world-pose error of ≤ 5 cm and ≤ 5°.
+* `forklift_test/test/test_sim_perception.py` (4 and a shutdown check, Gazebo): decoys are
+  refused; BOX_A/B/C are identified with a median world-pose error of ≤ 5 cm and ≤ 5°.
 
 ## Limitations
 * The camera resolution limits the decode range (≈4.25 m). A larger label, or a camera with a
   narrower view or a higher resolution, can increase it.
 * The rendered labels are clean. The model does not include real dirt, glare or motion blur.
   It includes only Gaussian image noise (σ = 0.005), and the unit test includes noise and blur.
-* One QR code on each load face. The node does not decode a code that is partly hidden. If it
-  locates the code, it reports it as `empty`.
+* One QR code on each load face (one for each half of a joint load). The node does not decode a
+  code that is partly hidden. If it locates the code, it reports it as `empty`.

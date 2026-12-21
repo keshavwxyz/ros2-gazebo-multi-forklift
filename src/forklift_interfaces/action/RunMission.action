@@ -1,6 +1,10 @@
 # Do the pick-and-place mission for more than one box.
 string[] box_ids              # empty = all boxes in the task configuration, in the configured sequence
 bool skip_return_home         # false (default) = go back home at the end, as before
+uint8 leg                     # handover (a box with `via` in the mission): which leg to run.
+                              # 0 (default) = the whole trip of one robot, the transfer station
+                              # is ignored; 1 = pickup -> station; 2 = station -> destination.
+                              # The fleet coordinator sends one leg at a time.
 ---
 bool success
 string[] boxes_delivered

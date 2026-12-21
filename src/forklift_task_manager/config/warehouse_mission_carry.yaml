@@ -1,0 +1,29 @@
+# Variant mission: ONE big load that two forklifts carry at the same time (docs/two_robot_carry.md).
+# Use it in the open world (no columns, wide places):
+#   ros2 launch forklift_bringup multi_sim.launch.py world:=open mission:=carry
+#
+# The load is one rigid pallet 2.4 m wide with a cargo box, and a QR code for each half. Each half
+# is a box of the mission (BOX_M1, BOX_M2) that one forklift lifts like a normal pallet: the
+# centres of the halves are 1.2 m apart (the body of a forklift is 0.98 m wide). `joint_loads`
+# tells the code that the two boxes are one body (mission_config.py checks the geometry).
+#
+# The pickups are on the wide marking in the south (QR face to the north); BOX_M1 is the west
+# half (forklift_1, the leader, comes from the west). The destinations are on the wide platform
+# SHELF_02 (the QR face to the south): the load turns by 180 degrees on the way, so the half
+# that was in the west is in the east afterwards (BOX_M1 -> the east destination).
+extends: warehouse_mission.yaml
+
+pickups:
+  PICK_BIG_W: {x: -0.6, y: -4.6, yaw: 1.5708}
+  PICK_BIG_E: {x: 0.6, y: -4.6, yaw: 1.5708}
+
+destinations:
+  SHELF_BIG_W: {x: -0.6, y: 5.3, yaw: -1.5708, surface_height: 0.25, face_offset: 0.5}
+  SHELF_BIG_E: {x: 0.6, y: 5.3, yaw: -1.5708, surface_height: 0.25, face_offset: 0.5}
+
+boxes:
+  - {id: BOX_M1, destination: SHELF_BIG_E, pickup: PICK_BIG_W}
+  - {id: BOX_M2, destination: SHELF_BIG_W, pickup: PICK_BIG_E}
+
+joint_loads:
+  - {id: BIG_1, parts: [BOX_M1, BOX_M2], mass: 75.0}

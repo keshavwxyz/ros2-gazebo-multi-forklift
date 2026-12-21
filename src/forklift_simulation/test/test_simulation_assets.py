@@ -161,3 +161,79 @@ def test_bridge_gz_topics_match_sensor_topics(robot_sdf):
     assert s['imu'].findtext('topic') in gz_topics
     gt = [p for p in robot_sdf.iter('plugin') if p.get('name').endswith('OdometryPublisher')][0]
     assert gt.findtext('odom_topic') in gz_topics
+
+
+# ------------------------------------------------------------------------ north racks
+
+def rack_boxes():
+    """Collision boxes of the model north_racks: name -> (x, y, z, sx, sy, sz)."""
+    root = ET.parse(WORLD).getroot()
+    model = next(m for m in root.iter('model') if m.get('name') == 'north_racks')
+    boxes = {}
+    for c in model.iter('collision'):
+        pose = [float(v) for v in c.findtext('pose').split()[:3]]
+        size = [float(v) for v in c.find('geometry/box/size').text.split()]
+        boxes[c.get('name')] = (*pose, *size)
+    return boxes
+
+
+@pytest.mark.parametrize('side, level, name', [
+    ('w', 'lower', 'RACK_W_LOW'), ('w', 'upper', 'RACK_W_HIGH'),
+    ('e', 'lower', 'RACK_E_LOW'), ('e', 'upper', 'RACK_E_HIGH')])
+def test_rack_decks_agree_with_the_mission_destinations(side, level, name):
+    from forklift_task_manager.mission_config import default_mission_path, load_mission
+    mission = load_mission(default_mission_path())
+    dest, load = mission.destinations[name], mission.load
+    x, y, z, sx, sy, sz = rack_boxes()[f'rack_{side}_{level}']
+    assert z + sz / 2 == pytest.approx(dest.surface_height)               # the deck height
+    assert y - sy / 2 == pytest.approx(dest.pose.y - dest.face_offset)    # the front face
+    assert abs(x - dest.pose.x) < 1e-9
+    # the pallet (width along the face) fits with at least 0.2 m at each side, and 0.2 m
+    # remain behind it; the back of the bay is not behind the wall (inner face y = 6.0)
+    assert (sx - load.pallet_width) / 2 >= 0.2
+    assert y + sy / 2 - (dest.pose.y + load.pallet_depth / 2) >= 0.2
+    assert y + sy / 2 <= 6.0 + 1e-9
+
+
+def test_the_upper_deck_clears_the_load_of_the_lower_deck_and_the_lift_reaches_it():
+    from forklift_task_manager.mission_config import default_mission_path, load_mission
+    mission = load_mission(default_mission_path())
+    boxes = rack_boxes()
+    lower_top = boxes['rack_w_lower'][2] + boxes['rack_w_lower'][5] / 2
+    upper_bottom = boxes['rack_w_upper'][2] - boxes['rack_w_upper'][5] / 2
+    load = mission.load
+    # the highest point of a load while it is placed on the lower deck (0.05 m raised)
+    top = lower_top + 0.05 + load.pallet_height + load.box_height
+    assert upper_bottom - top >= 0.2, 'not enough space for the load on the lower deck'
+    # the front of both levels is one plane: the LiDAR at 0.12 m sees the lower block
+    lower, upper = boxes['rack_w_lower'], boxes['rack_w_upper']
+    assert lower[1] - lower[4] / 2 == pytest.approx(upper[1] - upper[4] / 2)
+
+
+def test_the_racks_keep_a_free_gap_to_the_shelves():
+    from forklift_task_manager.mission_config import default_mission_path, load_mission
+    mission = load_mission(default_mission_path())
+    boxes = rack_boxes()
+    for side in ('w', 'e'):
+        x, _, _, sx, _, _ = boxes[f'rack_{side}_lower']
+        for shelf in ('SHELF_01', 'SHELF_03'):
+            assert abs(x - mission.destinations[shelf].pose.x) - sx / 2 - 0.6 >= 0.3
+
+
+@pytest.mark.parametrize('side, level, deck', [('w', 'lower', 'PICK_RACK_W_LOW'),
+                                               ('w', 'upper', 'PICK_RACK_W_HIGH'),
+                                               ('e', 'lower', 'PICK_RACK_E_LOW'),
+                                               ('e', 'upper', 'PICK_RACK_E_HIGH')])
+def test_rack_pickup_places_stand_on_the_decks(side, level, deck):
+    from forklift_task_manager.mission_config import default_mission_path, load_mission
+    mission = load_mission(default_mission_path())
+    x, y, z, sx, sy, sz = rack_boxes()[f'rack_{side}_{level}']
+    surface = mission.pickup_surfaces[deck]
+    assert z + sz / 2 == pytest.approx(surface.surface_height)
+    assert y - sy / 2 == pytest.approx(mission.pickups[deck].y - surface.face_offset)
+    assert abs(x - mission.pickups[deck].x) < 1e-9
+
+
+def test_loads_that_start_on_a_deck_are_spawned_above_it():
+    source = (PKG / 'launch' / 'gazebo.launch.py').read_text()
+    assert 'box_pickup_surface_height' in source and 'deck + 0.002' in source

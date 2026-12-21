@@ -1,0 +1,15 @@
+# Variant mission: boxes that start on the two-level racks (docs/racks.md). The warehouse
+# comes from warehouse_mission.yaml (`extends`); only the boxes differ. The boxes have their own
+# ids and Gazebo load models (the QR payload contains the destination).
+#
+# Start: ros2 launch forklift_bringup multi_sim.launch.py mission:=racks_pick start_mission:=true
+#
+# BOX_G is on the upper deck of the west rack: only the high-lift robot reaches it (the fork top
+# at 1.30 + 0.12 = 1.42 m). BOX_H is on the lower deck of the same rack: both robots reach it.
+# BOX_I is on the floor (the baseline pickup). The destinations are the floor shelves.
+extends: warehouse_mission.yaml
+
+boxes:
+  - {id: BOX_G, destination: SHELF_01, pickup: PICK_RACK_W_HIGH}
+  - {id: BOX_H, destination: SHELF_03, pickup: PICK_RACK_W_LOW}
+  - {id: BOX_I, destination: SHELF_02, pickup: PICK_02}

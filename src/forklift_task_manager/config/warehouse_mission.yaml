@@ -43,6 +43,16 @@ pickups:
   PICK_02: {x: 0.0, y: -4.6, yaw: 1.5708}
   PICK_03: {x: 3.0, y: -4.6, yaw: 1.5708}
 
+  # Loads that wait on a deck of the two-level racks (warehouse.sdf, model north_racks). The pose is
+  # the load pose on the deck (the same as RACK_*_LOW/HIGH below); surface_height = height of the
+  # deck, face_offset = distance from the pose to the front face of the rack. The QR face points
+  # south, to the aisle. The lower deck: both robots (fork top 0.30 + 0.12 = 0.42 m); the upper deck:
+  # only the high-lift robot. A box that starts here needs a mission with such a pickup (docs/racks.md).
+  PICK_RACK_W_LOW:  {x: -5.2, y: 5.3, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_RACK_W_HIGH: {x: -5.2, y: 5.3, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_RACK_E_LOW:  {x: 5.2, y: 5.3, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_RACK_E_HIGH: {x: 5.2, y: 5.3, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+
 # Storage platforms. Pose = load frame after the placement on the platform. The yaw turns
 # the QR face to the south (-y), back to the aisle. surface_height = height of the platform
 # deck. face_offset = distance from that pose to the front face of the platform along the +x
@@ -51,6 +61,20 @@ destinations:
   SHELF_01: {x: -3.0, y: 5.3, yaw: -1.5708, surface_height: 0.25, face_offset: 0.5}
   SHELF_02: {x: 0.0, y: 5.3, yaw: -1.5708, surface_height: 0.25, face_offset: 0.5}
   SHELF_03: {x: 3.0, y: 5.3, yaw: -1.5708, surface_height: 0.25, face_offset: 0.5}
+
+  # Two-level racks at the north wall (warehouse.sdf, model north_racks), x = -5.2 and 5.2: the
+  # load pose is the same as on the shelves (y = 5.3, the pallet front is 0.1 m behind the face).
+  # The racks are not further east: the robot at the staging pose needs a free turning circle
+  # (1.5 m) and the east rack (x = 6.8) is there.
+  #   lower deck 0.30 m: both robots (fork top 0.30 + 0.12 = 0.42 m, the Mecanum lift is 0.45 m)
+  #   upper deck 1.30 m: only the high-lift robot (fork top 1.42 m).
+  # The camera is on the fork carriage (forklift_params.yaml, sensors.camera.on_lift): it sees the
+  # QR code of a load on the upper deck as it sees one on the floor. On a deck above 0.35 m the
+  # forks stay up during the camera check (load_handler: verify_raised_above).
+  RACK_W_LOW:  {x: -5.2, y: 5.3, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  RACK_W_HIGH: {x: -5.2, y: 5.3, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  RACK_E_LOW:  {x: 5.2, y: 5.3, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  RACK_E_HIGH: {x: 5.2, y: 5.3, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
 
 # The boxes, in a deterministic mission sequence. The QR payload of each box is
 # "<id>:<destination>". The code calculates it. Nobody writes it manually. Thus, it always agrees.

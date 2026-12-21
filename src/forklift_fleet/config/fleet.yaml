@@ -8,12 +8,34 @@ fleet_coordinator:
     # Home (parking) pose for each robot in the map frame: x, y, yaw. This is also the waiting location of the robot.
     home.forklift_1: [-6.0, 0.0, 0.0]
     home.forklift_2: [5.0, 0.0, 3.14159]
+    # Robot type of each robot (forklift_bringup/launch/robot.launch.py): standard | high_lift | mecanum.
+    # forklift_1: differential, 2 m lift, high capacity. forklift_2: fast Mecanum, 0.45 m lift,
+    # low capacity. The allocator uses the capabilities below (test_fleet_config.py compares them
+    # with the overlays in forklift_description/config).
+    robot_type.forklift_1: high_lift
+    robot_type.forklift_2: mecanum
+    # --- capabilities (allocator.py) ---
+    # max_load_kg = rated load of the lift; max_lift_height = travel of the lift. They are
+    # limits: a task that needs more goes to the other robot, or it is held if no robot can do it.
+    max_load_kg.forklift_1: 500.0
+    max_load_kg.forklift_2: 150.0
+    max_lift_height.forklift_1: 2.0
+    max_lift_height.forklift_2: 0.45
+    lift_margin: 0.12              # fork position above the platform height for a placement (0.25 m -> 0.37 m)
+    # ESTIMATES from the runs of 2026-11-26 (a mean over the legs with the start, the turns and the
+    # stops; s of handling = pickup + placement without the navigation). Tune them with the metrics.
+    speed.forklift_1: 0.5          # m/s
+    speed.forklift_2: 0.6
+    handling_time.forklift_1: 46.0 # s
+    handling_time.forklift_2: 37.0
     autostart: false
     # --- communication ---
     heartbeat_timeout: 5.0         # if there is no RobotStatus for this time -> the robot is not available
     ack_timeout: 8.0               # if the RunMission goal is not accepted in this time -> try again
     ack_retries: 2                 # then the robot is out of service for comm_cooldown
     comm_cooldown: 30.0
+    failure_cooldown: 10.0         # s without new tasks after a task that failed before the lift (the attempts of
+                                   # the task are not used up in seconds)
     max_task_attempts: 2           # if a task fails this number of times (before the lift) -> FAILED
     mission_timeout: 3000.0
     # --- allocation (allocator.py; penalties are in metres of travel) ---
@@ -23,6 +45,7 @@ fleet_coordinator:
     recovery_penalty: 5.0
     detour_factor: 1.3
     # --- zones and conflicts (conflicts.py) ---
+    body_reach: 1.4                # m from the centre of a robot to the end of its tail or forks: a robot that gives way this near to a zone is sent out of it
     zone_radius: 2.0               # around the point between the staging pose and the load of a place
     reservation_ttl: 20.0          # renewed at each cycle while necessary; old reservations expire
     zone_approach_margin: 3.5      # if a zone is not granted, wait at this distance outside it
@@ -30,13 +53,55 @@ fleet_coordinator:
     path_lookahead: 5.0
     conflict_check_distance: 9.0   # the coordinator examines only pairs that are nearer than this
     resume_distance: 3.0
-    deadlock_timeout: 40.0         # yield for this time while the priority robot cannot move
-    deadlock_window: 15.0
-    deadlock_min_progress: 0.3
+    deadlock_timeout: 8.0          # s: the yielding robot stands in the way of a priority robot that wants to move and cannot
+    deadlock_window: 6.0           # s: the priority robot moved less than min_progress in this time
+    deadlock_min_progress: 0.2
     backoff_distance: 1.0          # deadlock recovery: the yielding robot moves rearward (the rear LiDAR protects it)
+    pullover: true                 # a robot that is in the way goes to a free place beside the way (static map)
+    pullover_clearance: 1.8        # m of free space around the place (robot with forks: radius 1.44 m)
+    pullover_corridor: 3.2         # m between the place and the path of the other robot (two robots with forks pass)
+    pullover_max_distance: 14.0
+    pullover_cooldown: 5.0         # s: a robot gets a new pull-over place not more often than this
+    home_wait_radius: 8.0          # m: a robot without a task does not drive home while another robot works this near
+    humans: true                   # people: robots near a person stop (the fleet agents detect people in the LiDAR scan)
+    human_radius: 2.5              # m: a robot whose position or path is this near to a person stops
+    human_horizon: 6.0             # s: the way that a walking person goes in this time is kept free of robots
+    human_corridor: 2.2            # m: a robot that pulls over for a person goes this far from their way and trail
+    human_way_clear: 1.6           # m: a robot (body and forks) this near to that way stops and pulls over
+    human_reach: 2.2               # m: a person this near to the body of a stopped robot makes it pull over at once
+    human_home_clear: 2.6          # m: a robot does not drive home or park while a person is (or just was) this near to its home
+    human_trail: 20.0              # s: a spot for a pull over also keeps away from the places where a person walked in this time
+    human_stand_memory: 15.0       # s: a robot without a mission also keeps away from a person who stood still and went out of view (until a robot looks at the place and sees nobody); 0 = off
+    human_close_memory: 3.0        # m: a robot on a mission also keeps away from a remembered person this near to it or to its path (close to the robot a person is out of the view of the sensors); 0 = off
+    human_soft: true               # a person who walks past or away does not stop a robot (only one on course or very close)
+    human_hard: 1.5                # m: a walking person this near to the body of a robot always stops it
+    human_swing: 1.8               # m: a person this near to a robot (the swing of the forks: 1.45 m + the person) -> no turn on the spot
+    human_backup: 1.0              # m: ... it backs up straight this far instead (0 = off), then it goes to a free place
+    pullover_turn_cost: 0.0        # m per radian: a spot that needs a turn costs more (0 = off: it did not help in Gazebo)
+    human_backup_speed: 0.4        # m/s
+    human_patience: 4.0            # s: a robot waits this long for a person who walks past before it pulls over or backs up (a pull over drives it away from its goal)
+    human_pullover_max: 8.0        # m: the farthest place for a pull over for a person (the general limit pullover_max_distance is for robots in the way of robots)
+    turn_clear: 1.7                # m: a robot navigating where the map has less free space than this cannot turn on the spot (forks 1.45 m + load)
+    escape_after: 8.0              # s of navigating without moving (pauses do not count) before it goes straight to a place with room to turn
+    escape_speed: 0.2              # m/s of that straight move
+    escape_max: 3.0                # m: the longest such move (1.2 m was too short: a robot 0.8 m from the end of a rack, 2.4 m from room to turn, stood for 2 minutes)
+    # Joint load (two forklifts carry one load): the first part of the load goes to this robot (the
+    # leader: it turns on the spot and drives the way); the other robot follows.
+    joint_leader: forklift_1
+    human_cooldown: 1.0            # s: shortest time between two pull overs of a robot for a person
+    human_clear_time: 1.5          # s: it continues this long after the person is away
+    human_place_exclusion: 1.2     # m: clusters this near a pickup or a destination are pallets, not people
+    reroute: true                  # a robot that gives way at a zone tries a route around it first (keep-out area)
+    reroute_timeout: 6.0           # s: if Nav2 finds no route around the zone in this time, the robot waits
+    keepout_spacing: 0.2           # m between the points of a keep-out disc (smaller than a robot)
+    reroute_stop_distance: 2.2     # m: a robot that comes nearer to the edge of the zone stops looking for a route and waits (fork length + margin)
+    keepout_margin: 0.3            # m: the new plan must stay this far outside the zone
+    priority_hold: 8.0             # s: the decision of a pair of robots stays the same while they meet (no flip-flop)
     escalate_after: 180.0          # if a conflict is not solved in this time -> ESCALATED (reported)
     rear_conflict_range: 3.0       # a robot at this distance behind a rear-blocked robot is involved
     rear_wait_before_move: 8.0     # then the coordinator sends the robot behind to its waiting location
     # --- parking ---
     home_tolerance: 0.25           # m, "at home" from the estimate of the robot (Nav2: 8 cm on success)
+    start_grace: 20.0              # s: at the start, wait for every robot to be ready before the first plan
+    home_budget: 90.0              # s: after the last task, the mission waits at most this long for the robots to be home
     home_attempts: 3               # number of times to try again a failed home navigation

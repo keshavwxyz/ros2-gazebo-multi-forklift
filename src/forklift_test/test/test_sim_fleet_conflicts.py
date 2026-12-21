@@ -46,10 +46,17 @@ def generate_test_description():
     return launch.LaunchDescription([sim, launch_testing.actions.ReadyToTest()])
 
 
-# Robot outline as convex parts in base_footprint: chassis + wheels + rear LiDAR housing
-# (x from -1.23 to 0.41, |y| <= 0.61) and the fork tines (x to 1.38, |y| <= 0.25).
-PARTS = (((-1.23, -0.61), (0.41, -0.61), (0.41, 0.61), (-1.23, 0.61)),
-         ((0.41, -0.25), (1.38, -0.25), (1.38, 0.25), (0.41, 0.25)))
+# Robot outline as convex parts in base_footprint, from the real model: chassis 1.35 m x 0.64 m
+# with its front at x = 0.20, rear LiDAR housing to x = -1.23, drive wheels at |y| <= 0.46, rear
+# wheels of the Mecanum robot at x = -1.0 with |y| <= 0.46, mast and carriage to x = 0.41, fork
+# tines to x = 1.38 with |y| <= 0.25. The first outline was a box of |y| <= 0.61 over the whole
+# length. It was wider than the chassis along the rear half and reported overlaps of robots that
+# were 5 to 12 cm apart.
+PARTS = (((-1.23, -0.32), (0.20, -0.32), (0.20, 0.32), (-1.23, 0.32)),         # chassis, LiDAR
+         ((-0.18, -0.46), (0.18, -0.46), (0.18, 0.46), (-0.18, 0.46)),         # front wheels
+         ((-1.18, -0.46), (-0.82, -0.46), (-0.82, 0.46), (-1.18, 0.46)),       # rear wheels
+         ((0.20, -0.35), (0.41, -0.35), (0.41, 0.35), (0.20, 0.35)),           # mast, carriage
+         ((0.41, -0.25), (1.38, -0.25), (1.38, 0.25), (0.41, 0.25)))           # fork tines
 
 
 def body(x, y, yaw):

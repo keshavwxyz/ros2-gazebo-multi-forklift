@@ -41,6 +41,7 @@ class RearSafetyConfig:
     swing_radius: float = 1.35       # m: rear footprint corner that is farthest from the axle
     swing_margin: float = 0.10
     min_creep: float = 0.02          # m/s: a smaller permitted reverse speed is a stop
+    swing_ignore_beyond_y: float = math.inf   # m: the swing check ignores points this far aside
 
 
 @dataclass(frozen=True)
@@ -92,7 +93,8 @@ def nearest_behind(points, cfg):
 
 def in_swing_zone(points, cfg):
     r = cfg.swing_radius + cfg.swing_margin
-    return any(x < 0.0 and math.hypot(x, y) <= r for x, y in points)
+    return any(x < 0.0 and math.hypot(x, y) <= r and abs(y) < cfg.swing_ignore_beyond_y
+               for x, y in points)
 
 
 def decide(cmd_v, cmd_w, points, scan_fresh, was_stopped, cfg):
@@ -107,7 +109,9 @@ def decide(cmd_v, cmd_w, points, scan_fresh, was_stopped, cfg):
     reason = ''
     if w != 0.0 and abs(cmd_v) < 0.05 and in_swing_zone(points, cfg):
         w = 0.0
-        reason = 'obstacle inside the rear swing radius: rotation blocked; '
+        px, py = min((p for p in points if p[0] < 0.0), key=lambda p: math.hypot(*p))
+        reason = ('obstacle inside the rear swing radius: rotation blocked '
+                  f'(nearest point x={px:.2f} y={py:.2f} m in the robot frame); ')
     stop_at = cfg.stop_distance + (cfg.resume_margin if was_stopped else 0.0)
     if d <= stop_at:
         v = max(cmd_v, 0.0)

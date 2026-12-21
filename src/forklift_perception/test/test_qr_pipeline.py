@@ -190,3 +190,78 @@ def test_confidence_behaviour():
     assert confidence(80, 0.2, True) > confidence(30, 0.2, True)
     assert confidence(80, 0.2, True) > confidence(80, 3.0, True)
     assert 0.0 <= confidence(500, 0.0, True) <= 1.0
+
+
+# ------------------------------------------- two symbols in the image (racks, a row of loads)
+
+class _TileLocator:
+    """Stand-in for cv2.QRCodeDetector: finds nothing in the full image, a symbol in a part."""
+
+    def __init__(self, hits):
+        self.hits, self.tiles = hits, 0               # hits: tile number (1-4) -> corners
+
+    def detectMulti(self, img):                       # noqa: N802 (OpenCV name)
+        return False, None
+
+    def detect(self, img):
+        import numpy as np
+        if img.shape == (720, 1280):
+            return False, None
+        self.tiles += 1
+        quad = self.hits.get(self.tiles)
+        return (True, np.float32(quad).reshape(1, 4, 2)) if quad else (False, None)
+
+
+def test_the_tile_search_finds_a_symbol_when_the_locator_fails_on_the_full_image():
+    """The OpenCV locator finds nothing if two symbols are in the view; each part has one."""
+    import numpy as np
+    from forklift_perception.qr_detection import QrDetector
+    square = [[10, 10], [60, 10], [60, 60], [10, 60]]
+    # the tiles: 1 upper, 2 lower (y offset 273), 3 left, 4 right (x offset 486)
+    for tile, offset in ((1, (0, 0)), (2, (0, int(0.38 * 720))), (3, (0, 0)),
+                         (4, (int(0.38 * 1280), 0))):
+        detector = QrDetector()
+        detector.detector = _TileLocator({tile: square})
+        quads = detector._locate(np.zeros((720, 1280), np.uint8))
+        assert len(quads) == 1
+        np.testing.assert_allclose(quads[0][0], [10 + offset[0], 10 + offset[1]])
+    detector.detector = _TileLocator({})
+    assert detector._locate(np.zeros((720, 1280), np.uint8)) == []      # nothing anywhere
+
+
+def test_the_tile_search_runs_on_every_third_frame_until_it_finds_a_symbol():
+    import numpy as np
+    from forklift_perception.qr_detection import QrDetector
+    square = [[10, 10], [60, 10], [60, 60], [10, 60]]
+    detector = QrDetector()
+    detector.detector = _TileLocator({})
+    image = np.zeros((720, 1280), np.uint8)
+    searched = []
+    for _ in range(6):
+        before = detector.detector.tiles
+        detector._locate(image)
+        searched.append(detector.detector.tiles > before)
+    assert searched == [True, False, False, True, False, False]
+    detector.detector = _TileLocator({1: square})
+    assert len(detector._locate(image)) == 1              # frame 7: a search frame, a find
+    for _ in range(3):                                    # after a find every frame is searched
+        before = detector.detector.tiles
+        detector._locate(image)
+        assert detector.detector.tiles > before
+
+
+def test_an_opencv_error_in_the_locator_is_not_fatal():
+    """cv2.error from the single-symbol locator (seen in Gazebo) stopped the node before."""
+    import cv2
+    import numpy as np
+    from forklift_perception.qr_detection import QrDetector
+
+    class Failing:
+        def detectMulti(self, img):                   # noqa: N802 (OpenCV name)
+            raise cv2.error('assertion failed')
+
+        def detect(self, img):
+            raise cv2.error('assertion failed')
+    detector = QrDetector()
+    detector.detector = Failing()
+    assert detector.detect(np.zeros((720, 1280), np.uint8)) == []

@@ -1,5 +1,8 @@
 # scripts/build_map.py made this map (slam_toolbox, mapping mode, no movable loads).
 # The origin is moved by the mapping start pose. Thus, the map frame == world/mission frame.
+# The two north racks (x = -5.2 and 5.2, y from 4.8 to 6.0) were added to the world later: their
+# outline is drawn into the image in the style of the SLAM map of SHELF_01..03 (outline occupied,
+# inside unknown). Run scripts/build_map.py again to replace the image with a scan of the world.
 image: warehouse.pgm
 mode: trinary
 resolution: 0.05

@@ -1,7 +1,8 @@
 """
 Task registry for the fleet. It is the authoritative source (Python only, no ROS).
 
-There is one task for each box. The owner changes only through validated transitions.
+There is one task for each leg of each box (one leg: one task). The owner changes only
+through validated transitions.
 Thus, a maximum of one robot owns a box at a time. If two claims for the same box occur
 at the same time, the registry grants exactly one claim. (The coordinator node does all
 calls in sequence on one executor thread.)
@@ -17,11 +18,20 @@ Failure and recovery:
     after the lift, PICKED_UP, DELIVERY_IN_PROGRESS) -> HELD. The registry never gives
     this task to a different robot automatically. An operator must examine the load
     state before the task can be released.
+
+Handover (two legs, docs/handover_mission_plan.md):
+  A box with a transfer station has two tasks: leg 1 (pickup -> station) and leg 2
+  (station -> destination). Leg 2 starts as PENDING. It becomes AVAILABLE when leg 1 is
+  DELIVERED, that is when the first robot has put the load at the station and its camera
+  has verified it. A leg 1 that ends as FAILED or HELD makes leg 2 FAILED or HELD too: the
+  load is not at the station, so no robot can start the second leg. A box counts as
+  delivered when its *last* leg is DELIVERED.
 """
 
 from dataclasses import dataclass
 import itertools
 
+PENDING = 'PENDING'                 # a leg that waits for the leg before it
 AVAILABLE, RESERVED, ASSIGNED = 'AVAILABLE', 'RESERVED', 'ASSIGNED'
 PICKUP_IN_PROGRESS, PICKED_UP = 'PICKUP_IN_PROGRESS', 'PICKED_UP'
 DELIVERY_IN_PROGRESS, DELIVERED = 'DELIVERY_IN_PROGRESS', 'DELIVERED'
@@ -30,6 +40,7 @@ FAILED, HELD = 'FAILED', 'HELD'
 ACTIVE = {ASSIGNED, PICKUP_IN_PROGRESS, PICKED_UP, DELIVERY_IN_PROGRESS}
 TERMINAL = {DELIVERED, FAILED}
 ALLOWED = {
+    PENDING: {AVAILABLE, FAILED, HELD},
     AVAILABLE: {RESERVED, ASSIGNED, FAILED},
     RESERVED: {AVAILABLE, ASSIGNED, RESERVED},
     ASSIGNED: {PICKUP_IN_PROGRESS, AVAILABLE, FAILED},
@@ -52,6 +63,13 @@ class Task:
     box_id: str
     pickup_id: str
     destination_id: str
+    # Handover: which leg of the box this task is (1 or 2) and how many legs the box has.
+    # A box without a transfer station has one leg; `final` is then always True.
+    leg: int = 1
+    legs_total: int = 1
+    final: bool = True
+    successor: str = ''             # task id of the next leg ('' = none)
+    predecessor: str = ''
     state: str = AVAILABLE
     owner: str = ''
     reserved_for: str = ''
@@ -66,11 +84,28 @@ class Task:
 class TaskRegistry:
 
     def __init__(self, boxes, max_attempts=2, clock=lambda: 0.0):
-        """boxes: iterable of (box_id, pickup_id, destination_id), in the mission sequence."""
+        """
+        boxes: the legs of the mission, in its sequence.
+
+        Each item is (box_id, pickup_id, destination_id) for a box that one robot takes the
+        whole way, or (box_id, pickup_id, destination_id, leg, legs_total) for one leg of a
+        handover. The legs of one box must come in their order.
+        """
         self.tasks = {}
         self.order = []
-        for box_id, pickup_id, destination_id in boxes:
-            t = Task(f'task_{box_id}', box_id, pickup_id, destination_id)
+        previous = {}                   # box id -> task id of the leg before
+        for item in boxes:
+            box_id, pickup_id, destination_id = item[:3]
+            leg, total = (item[3], item[4]) if len(item) > 3 else (1, 1)
+            name = f'task_{box_id}' if total == 1 else f'task_{box_id}_L{leg}'
+            t = Task(name, box_id, pickup_id, destination_id, leg=leg, legs_total=total,
+                     final=leg == total)
+            before = previous.get(box_id)
+            if before is not None:
+                t.predecessor = before
+                t.state = PENDING
+                self.tasks[before].successor = t.task_id
+            previous[box_id] = t.task_id
             self.tasks[t.task_id] = t
             self.order.append(t.task_id)
         self.max_attempts = max_attempts
@@ -81,10 +116,29 @@ class TaskRegistry:
     # ------------------------------------------------------------------ queries
 
     def by_box(self, box_id):
-        for t in self.tasks.values():
-            if t.box_id == box_id:
-                return t
-        raise KeyError(box_id)
+        """Return the leg of this box that a robot can work on now (the first one not done)."""
+        legs = [self.tasks[i] for i in self.order if self.tasks[i].box_id == box_id]
+        if not legs:
+            raise KeyError(box_id)
+        return next((t for t in legs if t.state != DELIVERED), legs[-1])
+
+    def legs_of(self, box_id):
+        return [self.tasks[i] for i in self.order if self.tasks[i].box_id == box_id]
+
+    @property
+    def box_ids(self):
+        out = []
+        for i in self.order:
+            if self.tasks[i].box_id not in out:
+                out.append(self.tasks[i].box_id)
+        return out
+
+    def box_delivered(self, box_id):
+        """Return True when the last leg of the box is delivered (the handover counts once)."""
+        return self.legs_of(box_id)[-1].state == DELIVERED
+
+    def delivered_boxes(self):
+        return [b for b in self.box_ids if self.box_delivered(b)]
 
     def owned_by(self, robot):
         return [t for t in self.tasks.values() if t.owner == robot and t.state in ACTIVE]
@@ -96,6 +150,11 @@ class TaskRegistry:
 
     def finished(self):
         return all(t.state in TERMINAL | {HELD} for t in self.tasks.values())
+
+    def station_of(self, box_id):
+        """Destination of the first leg of a two-leg box ('' if the box has one leg)."""
+        legs = self.legs_of(box_id)
+        return legs[0].destination_id if len(legs) > 1 else ''
 
     def all_delivered(self):
         return all(t.state == DELIVERED for t in self.tasks.values())
@@ -139,6 +198,9 @@ class TaskRegistry:
             return False, t, f'{box_id} already owned by {t.owner} ({t.state})'
         if t.state in TERMINAL:
             return False, t, f'{box_id} is {t.state}'
+        if t.state == PENDING:
+            return False, t, (f'{t.task_id} waits for {t.predecessor}: the load is not at '
+                              f'{t.pickup_id} yet')
         if t.state == RESERVED and t.reserved_for != robot:
             return False, t, f'{box_id} is reserved for {t.reserved_for}'
         busy = self.owned_by(robot)
@@ -168,8 +230,24 @@ class TaskRegistry:
             self._set(t, new, robot, reason)
         if new == DELIVERED:
             t.last_confirmed = f'placement verified by {robot}'
+            self._release_successor(t)
         elif new == PICKED_UP:
             t.last_confirmed = f'on the forks of {robot} (load sensed)'
+
+    def _release_successor(self, t):
+        """Release the next leg: the load is at the transfer station, a robot can take it."""
+        nxt = self.tasks.get(t.successor)
+        if nxt is not None and nxt.state == PENDING:
+            self._set(nxt, AVAILABLE, '', f'{t.task_id} delivered to {t.destination_id}')
+            nxt.last_confirmed = f'at {nxt.pickup_id} (handover from {t.task_id})'
+
+    def _stop_successor(self, t, state, reason):
+        """Stop the legs after a leg that failed or is held: the load never arrives."""
+        nxt = self.tasks.get(t.successor)
+        if nxt is not None and nxt.state == PENDING:
+            self._set(nxt, state, '', reason)
+            nxt.failure_reason = reason
+            self._stop_successor(nxt, state, reason)
 
     def release(self, task_id, robot, reason):
         """Set a task to AVAILABLE (or FAILED) if its owner stopped it before the lift."""
@@ -184,6 +262,7 @@ class TaskRegistry:
         t.owner = ''
         if t.attempts >= self.max_attempts:
             self._set(t, FAILED, robot, f'{reason} (attempt {t.attempts})')
+            self._stop_successor(t, FAILED, f'{t.task_id} failed: {reason}')
         else:
             self._set(t, AVAILABLE, robot, reason)
 
@@ -193,6 +272,7 @@ class TaskRegistry:
         if t.state != HELD:
             self._set(t, HELD, t.owner, reason)
             t.failure_reason = reason
+            self._stop_successor(t, HELD, f'{t.task_id} is held: {reason}')
 
     def operator_release(self, task_id, reason, box_at_pickup):
         """After an operator check: set the task to AVAILABLE again if the box is at its pickup."""
@@ -201,3 +281,5 @@ class TaskRegistry:
             raise TransitionError(f'{task_id} is not HELD')
         t.owner = ''
         self._set(t, AVAILABLE if box_at_pickup else FAILED, 'operator', reason)
+        if not box_at_pickup:
+            self._stop_successor(t, FAILED, f'{t.task_id} failed: {reason}')

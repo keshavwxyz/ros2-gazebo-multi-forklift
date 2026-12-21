@@ -14,16 +14,17 @@ expected results:
                                 mission FAILED
   4 no acknowledgement          the robot that does not respond is out of service; the
                                 other robot delivers all boxes
-  5 head-on paths               one robot yields (navigation cancelled), the other robot
-                                passes, the yielding robot continues; the two robots get home
+  5 head-on paths               one robot yields (navigation cancelled) and goes beside the
+                                way, the other robot passes, the yielding robot continues;
+                                the two robots get home
   6 deadlock                    the priority robot cannot move -> the yielding robot moves
                                 rearward (rear clear), then the right of way changes; the
                                 two robots get home
   7 the other robot blocks a    a robot reports rear STOP during the mission with the other
-    robot in reverse motion     robot immediately behind it: the robot behind yields, then
-                                the coordinator sends it to its waiting location; the
-                                conflict is solved when the rear is clear, and the mission
-                                is complete
+    robot in reverse motion     robot immediately behind it: the robot behind yields and
+                                goes beside the way (a free place from the map, 3 m from the
+                                line behind the reversing robot); the conflict is solved when
+                                the rear is clear, and the mission is complete
 """
 
 import math
@@ -206,6 +207,11 @@ class TestFleetCoordinator(unittest.TestCase):
         self.assertTrue(resolved, 'conflict never resolved')
         # the robot id gives the decision
         self.assertEqual(resolved[0].priority_robot, 'forklift_1')
+        # The robots are 9 m apart when the conflict is found, so the yielding robot stands in
+        # the way of the other one far outside the lookahead of the path. It must still go beside
+        # the way before the priority robot arrives (not stand in the middle of the road).
+        self.assertIn('pulls over', ' | '.join(c.resolution for c in resolved),
+                      'the yielding robot stayed in the way')
         for rid, r in self.robots.items():
             self.assertLess(abs(r.x - HOME[rid][0]) + abs(r.y - HOME[rid][1]), 1.0)
 
@@ -253,9 +259,11 @@ class TestFleetCoordinator(unittest.TestCase):
             f1.yaw = -math.pi / 2
             f2.x, f2.y = f1.x, f1.y + 2.2
             f1.rear_state = 'STOP'
-            self.wait_until(lambda: any(c.type == 'REAR_BLOCKED' and 'waiting location' in
+            self.wait_until(lambda: any(c.type == 'REAR_BLOCKED' and 'pulls over' in
                                         c.resolution for c in self.conflicts), 40.0)
-            self.wait_until(lambda: math.dist((f2.x, f2.y), HOME['forklift_2']) < 1.0, 60.0)
+            # forklift_2 goes beside the way of forklift_1 (it reverses to the north: the line
+            # x = f1.x), at least 3 m away from it, and does not go home
+            self.wait_until(lambda: abs(f2.x - f1.x) > 3.0, 60.0)
             f1.rear_state, f1.freeze = 'CLEAR', False
         threading.Thread(target=script, daemon=True).start()
         try:
@@ -268,7 +276,7 @@ class TestFleetCoordinator(unittest.TestCase):
         self.assertEqual((rear[0].priority_robot, rear[0].yielding_robot),
                          ('forklift_1', 'forklift_2'))
         self.assertTrue(any(c.status == 'RESOLVED' for c in rear))
-        self.assertIn('waiting location', ' | '.join(c.resolution for c in rear))
+        self.assertIn('pulls over', ' | '.join(c.resolution for c in rear))
 
 
 @launch_testing.post_shutdown_test()

@@ -4,6 +4,8 @@
 # pickup -> alignment with the camera -> fork insertion -> lift -> make sure that the forks
 # support the load (load sensing from the lift effort) -> move rearward.
 string box_id
+string pickup_id              # empty (default) = the pickup of the box in the mission file.
+                              # A handover gives the transfer station here for the second leg.
 ---
 # Error codes (constants of the Result message)
 uint8 ERROR_NONE = 0
@@ -22,6 +24,7 @@ uint8 ERROR_CANCELED = 12
 uint8 ERROR_INVALID_REQUEST = 13
 uint8 ERROR_NAVIGATION_FAILED = 14
 uint8 ERROR_REAR_BLOCKED = 15         # the rear LiDAR stopped the reverse motion for too long
+uint8 ERROR_PARTNER_FAILED = 16       # a joint load: the other forklift failed or did not come
 
 bool success
 uint8 error_code

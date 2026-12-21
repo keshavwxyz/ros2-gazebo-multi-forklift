@@ -1,0 +1,141 @@
+# Overlay for the fast Mecanum forklift (robot 2). It replaces whole sections of
+# forklift_params.yaml (xacro argument params_overlay; forklift.urdf.xacro) and gives the
+# navigation limits of this robot (section `navigation`, applied by robot.launch.py). All other
+# values (chassis, sensors, forks) come from the base file. SI units.
+#
+# Compared with the standard robot: 4 driven wheels (Mecanum), a higher speed, a very short
+# lift (just enough to carry a pallet and to put it on the 0.25 m storage platforms), a short
+# mast, a smaller rated load, and a blue body.
+#
+# Layout: 4 driven wheels at the corners, all the same size as the front wheels of the
+# differential robot. The 2 rear casters of the differential robot are not used.
+#
+#            +x (forks)
+#     FL  o-----------o  FR      y
+#         |           |         ^
+#         |  base_link|         |
+#         |  (axle)   |
+#     RL  o-----------o  RR
+#   x = -wheelbase     x = 0 (front axle = base_link)
+#
+# Rollers are NOT modelled. Each wheel is a sphere. The Gazebo contact has a friction
+# direction (fdir1) at 45 deg to the wheel plane: high friction (mu) along fdir1 and low
+# friction (mu2) along the roller axis. This is the method of the Gazebo mecanum demo
+# (gz-sim worlds/mecanum_drive.sdf). Limits: docs/robot_model.md (Mecanum section).
+
+drive_type: mecanum
+
+colors:
+  body: [0.10, 0.35, 0.85, 1.0]   # blue (the standard and the high-lift robot are orange)
+
+drive_wheel:
+  radius: 0.18
+  width: 0.12
+  separation: 0.80         # track width from center to center (left-right)
+  wheelbase: 1.00          # front axle to rear axle (the same as the rear casters of the diff robot)
+  mass: 30.0               # for each of the 4 wheels
+  max_velocity: 10.0       # rad/s  (approximately 1.8 m/s at the rim; standard robot: 6 rad/s)
+  max_effort: 400.0        # N*m
+
+mecanum:
+  mu: 1.2                  # friction along fdir1 (the wheel pushes the ground in this direction)
+  mu2: 0.0                 # friction along the roller axis (free rolling). 0 = no lateral grip
+
+mast:
+  x: 0.26
+  upright_y: 0.30
+  upright_size_x: 0.08
+  upright_size_y: 0.06
+  bottom_z: 0.17
+  height: 1.20             # short mast: max fork top 0.50 + 0.6 carriage + margin (standard: 2.15 m)
+  mass: 60.0
+
+lift:
+  min_height: 0.05
+  max_travel: 0.45         # fork top from 0.05 m to 0.50 m: enough for the 0.25 m platforms
+  initial_height: 0.02
+  max_velocity: 0.50       # m/s (standard robot: 0.20)
+  max_effort: 4000.0       # N: 1.5 x (carriage + forks + rated load) x g
+  rated_load: 150.0        # kg (standard robot: 500 kg)
+  damping: 200.0
+
+# The lift profile of the lift controller (the default is 0.15 m/s and 0.3 m/s^2).
+lift_controller:
+  lift_controller:
+    default_velocity: 0.40
+    max_acceleration: 0.8
+
+# Pickup/placement speeds of the load handler (the defaults are for the differential robots).
+# The Mecanum robot has no acceleration limit in its controller and it brakes faster.
+load_handler:
+  approach_speed: 0.80
+  insert_speed: 0.35
+  reverse_speed: 0.50
+  entry_speed: 0.20
+  dock_decel: 0.6
+  turn_speed: 0.8
+  holonomic: true                 # sideways alignment instead of a rearward back-off
+  strafe_speed: 0.20              # in-place sideways correction before the insertion
+  approach_strafe_speed: 0.40
+
+# Overrides for the Nav2 parameters of this robot (merged into nav2_params.yaml by
+# robot.launch.py: <node>: <parameter>: value). The standard robot has 0.8 m/s.
+# Reverse stays slow: only the rear LiDAR protects it. Braking: see test_robot_types.py.
+navigation:
+  controller_server:
+    FollowPath:
+      plugin: "nav2_mppi_controller::MPPIController"
+      desired_linear_vel: 1.3
+      motion_model: "Omni"
+      time_steps: 40
+      model_dt: 0.05
+      batch_size: 1000
+      iteration_count: 1
+      prune_distance: 1.7
+      transform_tolerance: 0.2
+      temperature: 0.3
+      gamma: 0.015
+      visualize: false
+      regenerate_noises: true
+      vx_std: 0.3
+      vy_std: 0.15
+      wz_std: 0.4
+      vx_max: 1.3
+      vx_min: -0.15
+      vy_max: 0.5
+      wz_max: 0.8
+      ax_max: 3.0
+      ax_min: -3.0
+      ay_max: 3.0
+      ay_min: -3.0
+      az_max: 3.5
+      critics: ["ConstraintCritic", "CostCritic", "GoalCritic", "GoalAngleCritic",
+                "PathAlignCritic", "PathFollowCritic", "PathAngleCritic", "PreferForwardCritic"]
+      ConstraintCritic: {enabled: true, cost_power: 1, cost_weight: 4.0}
+      GoalCritic: {enabled: true, cost_power: 1, cost_weight: 5.0, threshold_to_consider: 1.4}
+      GoalAngleCritic: {enabled: true, cost_power: 1, cost_weight: 3.0, threshold_to_consider: 0.5}
+      PreferForwardCritic: {enabled: true, cost_power: 1, cost_weight: 5.0, threshold_to_consider: 0.5}
+      CostCritic: {enabled: true, cost_power: 1, cost_weight: 2.0, critical_cost: 300.0, consider_footprint: false, collision_cost: 1000000.0, near_goal_distance: 1.0, trajectory_point_step: 2}
+      PathAlignCritic: {enabled: true, cost_power: 1, cost_weight: 14.0, max_path_occupancy_ratio: 0.05, trajectory_point_step: 4, threshold_to_consider: 0.5, offset_from_furthest: 20, use_path_orientations: false}
+      PathFollowCritic: {enabled: true, cost_power: 1, cost_weight: 8.0, offset_from_furthest: 5, threshold_to_consider: 1.4}
+      PathAngleCritic: {enabled: true, cost_power: 1, cost_weight: 2.0, offset_from_furthest: 4, threshold_to_consider: 0.5, max_angle_to_furthest: 1.0, mode: 0}
+  behavior_server:
+    max_rotational_vel: 0.8
+    rotational_acc_lim: 1.2
+  velocity_smoother:
+    max_velocity: [1.3, 0.5, 0.8]
+    min_velocity: [-0.15, -0.5, -0.8]
+    max_accel: [1.0, 0.5, 1.2]
+    max_decel: [-1.0, -0.5, -1.2]
+
+# MPPI with the Omni motion model: the Mecanum robot moves sideways on the path and does not turn
+# in place first (the pure pursuit controller of the other robots has no sideways speed).
+# History (2026-11-26): with ax_max/ay_max 0.8 and 0.5 (the limits of the velocity smoother) the output
+# rose from 0.02 to 0.22 m/s in 25 s (missions took 245-387 s). The sampled accelerations must be
+# the generous values of the Nav2 example (3.0); the velocity smoother enforces the real limits.
+# With 3.0 and a wider sampling (vx_std 0.3), the first navigation leg took 8.2 s (pure pursuit:
+# 13 s) and the second 20.6 s (21 s). Speed feedback (odometry/filtered) agrees with the real speed.
+
+# Footprint of this robot (file in forklift_navigation/config): the rear wheels are wider
+# than the rear casters of the other robots.
+navigation_footprints: footprints_mecanum.yaml

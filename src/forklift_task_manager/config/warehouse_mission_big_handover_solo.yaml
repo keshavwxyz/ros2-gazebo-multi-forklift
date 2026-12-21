@@ -1,0 +1,17 @@
+# Baseline of the handover mission (docs/handover_mission_plan.md, section 6): the same three
+# pallets on the upper deck of rack row A and the same dock ramps as
+# warehouse_mission_big_handover.yaml, but without a transfer station. Each box is one leg, so
+# the robot that takes a pallet off the rack also drives it to the ramp. Only forklift_1 can
+# lift 1.30 m, so it does all three trips alone and forklift_2 stays at home.
+#
+#   ros2 launch forklift_bringup multi_sim.launch.py world:=big mission:=big_handover_solo \
+#        start_mission:=true
+#
+# Run both missions the same number of times and compare the median mission time (the QR
+# labels and the box ids are the same, so the loads of the two missions are the same models).
+extends: warehouse_mission_big.yaml
+
+boxes:
+  - {id: BOX_R, destination: OUT_1, pickup: PICK_A1_HIGH}
+  - {id: BOX_S, destination: OUT_2, pickup: PICK_A2_HIGH}
+  - {id: BOX_X, destination: OUT_3, pickup: PICK_A3_HIGH}

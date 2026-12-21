@@ -1,28 +1,52 @@
 # Gazebo Simulation Setup
 
-Status: **operational**. The setup uses Gazebo Sim 8.15 (Harmonic) through the ROS Jazzy
-vendor packages, DART physics at 1 kHz, and headless EGL rendering on the NVIDIA GPU.
+Status: **operational**. The setup uses Gazebo Sim 8 (Harmonic, version 8.11.0 on our computer)
+through the ROS Jazzy vendor packages, DART physics at 1 kHz, and headless EGL rendering on the
+NVIDIA GPU.
 
 ## Operation
 
 ```bash
-cd ros2_ws && source scripts/env.sh && source install/setup.bash
+cd <your workspace> && source scripts/env.sh     # ROS, this workspace, offline schema catalog
 ros2 launch forklift_bringup sim.launch.py                       # headless (default)
 ros2 launch forklift_bringup sim.launch.py gui:=true rviz:=true  # with the Gazebo GUI and RViz
 ros2 launch forklift_bringup sim.launch.py x:=-6.0 y:=-2.0 yaw:=0.0   # spawn pose
+ros2 launch forklift_bringup sandbox.launch.py robot_type:=mecanum   # free drive, no Nav2, no mission
 scripts/stop_sim.sh                                               # stop all
 ```
+
+`sim.launch.py` starts one forklift with the standard type. Use `robot_type:=high_lift` or
+`robot_type:=mecanum` for the other types. `sandbox.launch.py` is a thin wrapper for free drive
+with the keyboard (see its docstring).
 
 In headless mode, Gazebo continues to render the camera and the GPU LiDAR
 (`--headless-rendering`, EGL). Thus you do not need a display. This is necessary for CI and
 for remote computers.
+
+### Worlds and missions of the fleet launch
+
+`multi_sim.launch.py` (two forklifts and the coordinator) takes two arguments that choose what
+happens in the hall:
+
+| Argument | Values |
+|---|---|
+| `mission:=` | `default` (3 boxes to the shelves), `racks` (3 boxes to the two-level racks), `carry` (two robots carry one long load), the name of another variant `warehouse_mission_<name>.yaml` (for example `racks_east`), or the path of a mission file |
+| `world:=` | `default` (the warehouse with two columns), `open` (no columns, wide places), `columns` (the columns 5 m apart), or `<name>` for your own `worlds/warehouse_<name>.sdf` with `maps/warehouse_<name>.yaml` |
+
+```bash
+ros2 launch forklift_bringup multi_sim.launch.py world:=open mission:=carry start_mission:=true
+```
+
+The joint carry needs `world:=open` or `world:=columns` (the big load does not fit the 1.2 m
+platforms of the default world). To add a world of your own, see `adding_places_and_maps.md`.
 
 ## Nodes that `sim.launch.py` starts
 * `sim.launch.py` starts the world and one `robot.launch.py` instance in the root namespace.
 * `multi_sim.launch.py` starts the world, one instance for each robot, and the fleet
   coordinator.
 * The bridge sends the clock one time for each world.
-* The command chain of each robot is twist_mux → rear_safety → diff_drive_controller.
+* The command chain of each robot is twist_mux → rear_safety → the base controller
+  (`diff_drive_controller`; the Mecanum robot has `mecanum_drive_controller`).
 
 ```mermaid
 flowchart LR
@@ -43,6 +67,10 @@ it receives `/robot_description` and new joint states.
 
 ## Controllers
 
+The table is for the differential robots (`standard`, `high_lift`). The Mecanum robot has the same
+controllers, but `forklift_base_controller` is a `mecanum_drive_controller/MecanumDriveController`
+(`forklift_control/config/controllers_mecanum.yaml`).
+
 | Controller | Type | Command interface |
 |---|---|---|
 | `joint_state_broadcaster` | `joint_state_broadcaster/JointStateBroadcaster` | — |
@@ -56,7 +84,7 @@ ros2 topic pub -r 10 /cmd_vel/teleop geometry_msgs/msg/TwistStamped "{twist: {li
 ros2 topic pub --once /estop std_msgs/msg/Bool "{data: true}"     # stop; send false to release
 ```
 
-## Verified behavior (automated tests in `forklift_test`)
+## Verified behavior (automated tests in `forklift_test`, standard robot)
 
 | Check | Result |
 |---|---|
@@ -81,7 +109,8 @@ ros2 topic pub --once /estop std_msgs/msg/Bool "{data: true}"     # stop; send f
   **froze the joint. It did not limit the velocity.** Measured results: gain 0.01 (request
   0.15 m/s) moved the joint, and gain 0.1 (1.5 m/s) froze it. Now the lift node sends
   trapezoidal profiles in the limit.
-* **Load sensing:** with no load on the forks, the lift effort is 1079.1 N = (60 + 2×25) kg × g.
+* **Load sensing:** with no load on the forks (standard robot), the lift effort is 1079.1 N =
+  (60 + 2×25) kg × g.
   The load handler uses an increase of this value to find a supported load.
 
 * **The lift stays stuck after it touches its lower limit.** If the robot moves while the lift
@@ -117,6 +146,7 @@ ros2 topic pub --once /estop std_msgs/msg/Bool "{data: true}"     # stop; send f
 | The box labels are dark or difficult to decode | The faces point away from the sun | Point lights on the ceiling above the aisles in `warehouse.sdf` |
 | `missing Gazebo model` or `carries QR payload ...` at launch | The load models do not agree with the mission | Run `python3 src/forklift_simulation/scripts/generate_load_models.py` |
 | `gazebo` stops with −9 after a long test | Sometimes the Gazebo server stops in its own shutdown and ignores SIGINT and SIGTERM (1 of 3 navigation-test runs; no output, no orphan process) | The launch file then sends SIGKILL. The tests accept −9 **only** for the Gazebo process and show a warning. The ROS nodes must stop correctly. |
+| Missions take 170-250 s instead of 120 s; `get_state response lost`; `Exception when loading BT`; `Switch controller timed out after 5 seconds`; a task that is not acknowledged | The Fast DDS shared-memory transport lost responses and discovery under the load of the start-up; and stale segments in `/dev/shm/fastrtps_*` from killed processes | `sim.launch.py`, `multi_sim.launch.py` and `sandbox.launch.py` set `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` (`dds_udp_only:=false` keeps the default). `scripts/stop_sim.sh` also stops the Python nodes and deletes the stale segments. Kill test helpers (recorders) with the PID of the Python process, not of the shell around it |
 | The package.xml lint takes minutes | IPv6 connection to download.ros.org times out | Run `source scripts/env.sh` (offline schema catalog) |
 
 ## Decrease the load on a laptop
@@ -124,6 +154,8 @@ ros2 topic pub --once /estop std_msgs/msg/Bool "{data: true}"     # stop; send f
 * Decrease `sensors.camera.width/height/update_rate` in `forklift_params.yaml`. The camera
   uses the most resources. For example, 640×480 at 5 Hz is sufficient for motion tests. If you
   make this change, measure the QR decode range again.
-* On the test computer (RTX 5060 laptop), physics operates at 1 kHz with RTF 1.0. If the RTF
-  decreases, increase `max_step_size` to 0.002 in `warehouse.sdf` and do the motion tests
-  again.
+* The physics step is 1 ms (`max_step_size` in `warehouse.sdf`). One forklift ran at about real
+  time (578 s sim in 595 s wall). Two forklifts ran at about 0.6 times real time (378 s sim in
+  631 s wall; refer to [multi_robot_coordination.md](multi_robot_coordination.md)). If the
+  real-time factor decreases, increase `max_step_size` to 0.002 in `warehouse.sdf` and do the
+  motion tests again.

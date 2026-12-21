@@ -45,7 +45,7 @@ from std_msgs.msg import Bool
 MISSION = load_mission(default_mission_path())
 START = MISSION.pickup_staging('BOX_A')
 LOAD = 'load_box_a'
-MAX_LOAD_SPEED = 0.6          # m/s: robot limit 0.4 + margin; a higher speed = teleport
+MAX_LOAD_SPEED = 1.2          # m/s: fastest robot (Mecanum, 1.0) + margin; higher = teleport
 CARRY_TOL, CARRY_Z_TOL, TILT_TOL_DEG = 0.02, 0.01, 3.0
 
 

@@ -1,0 +1,27 @@
+# Handover mission of the BIG hall (scenario B, docs/handover_mission_plan.md). Three pallets
+# stand side by side on the *upper* deck (1.30 m) of rack row A; the dock ramps OUT_1..OUT_3 at
+# the south wall are about 20 m away. Only forklift_1 (high lift, differential) reaches the
+# upper deck; forklift_2 (Mecanum, fast, 0.45 m lift) does not.
+#
+#   ros2 launch forklift_bringup multi_sim.launch.py world:=big mission:=big_handover \
+#        start_mission:=true
+#
+# Each box names a transfer station with `via`, so its work is two legs:
+#   leg 1  forklift_1: upper deck -> TRANSFER_* (a marked place on the floor, 3.5 m away)
+#   leg 2  forklift_2: TRANSFER_*  -> OUT_* (the long drive to the dock)
+# Leg 2 becomes available when the camera of forklift_1 has verified the pallet at the station.
+# The two legs overlap: while forklift_2 drives a pallet to the dock, forklift_1 already takes
+# the next one off the rack. Two stations keep that pipeline going; the third box uses the
+# station of the first one again (the coordinator holds it back until that station is free).
+#
+# The QR label of a pallet always names its *final* destination (BOX_R:OUT_1), so the identity
+# check is the same on both legs.
+#
+# The baseline for the comparison is warehouse_mission_big_handover_solo.yaml: the same three
+# pallets and the same destinations, without a station, so forklift_1 drives the whole way.
+extends: warehouse_mission_big.yaml
+
+boxes:
+  - {id: BOX_R, destination: OUT_1, pickup: PICK_A1_HIGH, via: TRANSFER_1}
+  - {id: BOX_S, destination: OUT_2, pickup: PICK_A2_HIGH, via: TRANSFER_2}
+  - {id: BOX_X, destination: OUT_3, pickup: PICK_A3_HIGH, via: TRANSFER_1}

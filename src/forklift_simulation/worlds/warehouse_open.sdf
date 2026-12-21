@@ -1,0 +1,294 @@
+<?xml version="1.0"?>
+<!--
+  Compact warehouse for the forklift mission (Gazebo Sim Harmonic, SDF 1.10).
+
+  World frame: the origin is at the center of the hall, x is east, y is north.
+  Interior: x from -8 to 8, y from -6 to 6.
+
+  Layout (all items are static and deterministic):
+    HOME          (-6.0,  0.0)  green floor marking, spawn pose of the robot (yaw 0, pointed to +x)
+    PICK_01..03   (-3/0/3, -4.6) yellow floor markings; Phase 4 adds the boxes on pallets
+    SHELF_01..03  (-3/0/3,  5.3) blue storage platforms, 1.2 x 1.0 m, deck at 0.25 m
+    North racks   (-5.2, 5.4), (5.2, 5.4) two levels: decks at 0.30 m and 1.30 m, 1.4 x 1.2 m
+    East rack     x = 7.2, y from -3 to 3   solid base + shelves (LiDAR/map feature)
+    Columns       (-1.5, 0.0), (1.5, 0.0) 0.3 x 0.3 m structural columns
+    Crate stack   (6.0, -4.6)             static obstacle
+
+  Lighting: a directional sun plus ten ceiling point lights above the aisles.
+
+  All items that a 2D LiDAR at 0.12 m must see are solid down to the floor (platform
+  fronts, rack base, columns). Thus, the maps from the scans contain them.
+-->
+<!-- scripts/make_open_world.py made this file from warehouse.sdf: no columns, a wide SHELF_02 and a wide PICK_02 marking. Do not edit it. -->
+<sdf version="1.10">
+  <world name="warehouse">
+    <physics name="1ms" type="dart">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <gravity>0 0 -9.81</gravity>
+
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+
+    <scene>
+      <ambient>0.55 0.55 0.55 1</ambient>
+      <background>0.75 0.78 0.82 1</background>
+      <shadows>false</shadows>
+      <grid>false</grid>
+    </scene>
+
+    <light type="directional" name="sun">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.85 0.85 0.85 1</diffuse>
+      <specular>0.1 0.1 0.1 1</specular>
+      <direction>-0.3 0.2 -1.0</direction>
+    </light>
+
+    <!-- Ceiling lights above the two aisles (y = -2 and y = +2). Without these lights, vertical
+         faces that point to an aisle (for example, the QR labels of the loads at the pickups and
+         on the platforms) would get only ambient light from the direction of the sun.-->
+    <light type="point" name="aisle_light_s_0">
+      <pose>-6.0 -2.0 3.5 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <diffuse>0.55 0.55 0.52 1</diffuse>
+      <specular>0.05 0.05 0.05 1</specular>
+      <attenuation><range>9</range><constant>0.4</constant><linear>0.08</linear><quadratic>0.01</quadratic></attenuation>
+    </light>
+    <light type="point" name="aisle_light_s_3">
+      <pose>-3.0 -2.0 3.5 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <diffuse>0.55 0.55 0.52 1</diffuse>
+      <specular>0.05 0.05 0.05 1</specular>
+      <attenuation><range>9</range><constant>0.4</constant><linear>0.08</linear><quadratic>0.01</quadratic></attenuation>
+    </light>
+    <light type="point" name="aisle_light_s_6">
+      <pose>0.0 -2.0 3.5 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <diffuse>0.55 0.55 0.52 1</diffuse>
+      <specular>0.05 0.05 0.05 1</specular>
+      <attenuation><range>9</range><constant>0.4</constant><linear>0.08</linear><quadratic>0.01</quadratic></attenuation>
+    </light>
+    <light type="point" name="aisle_light_s_9">
+      <pose>3.0 -2.0 3.5 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <diffuse>0.55 0.55 0.52 1</diffuse>
+      <specular>0.05 0.05 0.05 1</specular>
+      <attenuation><range>9</range><constant>0.4</constant><linear>0.08</linear><quadratic>0.01</quadratic></attenuation>
+    </light>
+    <light type="point" name="aisle_light_s_12">
+      <pose>6.0 -2.0 3.5 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <diffuse>0.55 0.55 0.52 1</diffuse>
+      <specular>0.05 0.05 0.05 1</specular>
+      <attenuation><range>9</range><constant>0.4</constant><linear>0.08</linear><quadratic>0.01</quadratic></attenuation>
+    </light>
+    <light type="point" name="aisle_light_n_0">
+      <pose>-6.0 2.0 3.5 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <diffuse>0.55 0.55 0.52 1</diffuse>
+      <specular>0.05 0.05 0.05 1</specular>
+      <attenuation><range>9</range><constant>0.4</constant><linear>0.08</linear><quadratic>0.01</quadratic></attenuation>
+    </light>
+    <light type="point" name="aisle_light_n_3">
+      <pose>-3.0 2.0 3.5 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <diffuse>0.55 0.55 0.52 1</diffuse>
+      <specular>0.05 0.05 0.05 1</specular>
+      <attenuation><range>9</range><constant>0.4</constant><linear>0.08</linear><quadratic>0.01</quadratic></attenuation>
+    </light>
+    <light type="point" name="aisle_light_n_6">
+      <pose>0.0 2.0 3.5 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <diffuse>0.55 0.55 0.52 1</diffuse>
+      <specular>0.05 0.05 0.05 1</specular>
+      <attenuation><range>9</range><constant>0.4</constant><linear>0.08</linear><quadratic>0.01</quadratic></attenuation>
+    </light>
+    <light type="point" name="aisle_light_n_9">
+      <pose>3.0 2.0 3.5 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <diffuse>0.55 0.55 0.52 1</diffuse>
+      <specular>0.05 0.05 0.05 1</specular>
+      <attenuation><range>9</range><constant>0.4</constant><linear>0.08</linear><quadratic>0.01</quadratic></attenuation>
+    </light>
+    <light type="point" name="aisle_light_n_12">
+      <pose>6.0 2.0 3.5 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <diffuse>0.55 0.55 0.52 1</diffuse>
+      <specular>0.05 0.05 0.05 1</specular>
+      <attenuation><range>9</range><constant>0.4</constant><linear>0.08</linear><quadratic>0.01</quadratic></attenuation>
+    </light>
+
+    <!-- ============================== Floor ============================== -->
+    <model name="floor">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>40 40</size></plane></geometry>
+          <surface><friction><ode><mu>1.2</mu><mu2>1.2</mu2></ode></friction></surface>
+        </collision>
+        <visual name="visual">
+          <geometry><plane><normal>0 0 1</normal><size>40 40</size></plane></geometry>
+          <material><ambient>0.45 0.45 0.47 1</ambient><diffuse>0.55 0.55 0.57 1</diffuse></material>
+        </visual>
+        <!-- Floor markings: visual only (no collision). Perception does not use them.-->
+        <visual name="home_marking">
+          <pose>-6.0 0 0.001 0 0 0</pose>
+          <geometry><box><size>2.8 1.4 0.001</size></box></geometry>
+          <material><ambient>0.1 0.5 0.1 1</ambient><diffuse>0.15 0.6 0.15 1</diffuse></material>
+        </visual>
+        <visual name="pick_01_marking">
+          <pose>-3.0 -4.6 0.001 0 0 0</pose>
+          <geometry><box><size>1.2 1.2 0.001</size></box></geometry>
+          <material><ambient>0.7 0.6 0.0 1</ambient><diffuse>0.9 0.8 0.1 1</diffuse></material>
+        </visual>
+        <visual name="pick_02_marking">
+          <pose>0.0 -4.6 0.001 0 0 0</pose>
+          <geometry><box><size>2.8 1.2 0.001</size></box></geometry>
+          <material><ambient>0.7 0.6 0.0 1</ambient><diffuse>0.9 0.8 0.1 1</diffuse></material>
+        </visual>
+        <visual name="pick_03_marking">
+          <pose>3.0 -4.6 0.001 0 0 0</pose>
+          <geometry><box><size>1.2 1.2 0.001</size></box></geometry>
+          <material><ambient>0.7 0.6 0.0 1</ambient><diffuse>0.9 0.8 0.1 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- ============================== Walls ============================== -->
+    <model name="walls">
+      <static>true</static>
+      <link name="link">
+        <collision name="north"><pose>0 6.1 1.25 0 0 0</pose><geometry><box><size>16.4 0.2 2.5</size></box></geometry></collision>
+        <visual name="north_v"><pose>0 6.1 1.25 0 0 0</pose><geometry><box><size>16.4 0.2 2.5</size></box></geometry>
+          <material><ambient>0.7 0.7 0.68 1</ambient><diffuse>0.8 0.8 0.78 1</diffuse></material></visual>
+        <collision name="south"><pose>0 -6.1 1.25 0 0 0</pose><geometry><box><size>16.4 0.2 2.5</size></box></geometry></collision>
+        <visual name="south_v"><pose>0 -6.1 1.25 0 0 0</pose><geometry><box><size>16.4 0.2 2.5</size></box></geometry>
+          <material><ambient>0.7 0.7 0.68 1</ambient><diffuse>0.8 0.8 0.78 1</diffuse></material></visual>
+        <collision name="east"><pose>8.1 0 1.25 0 0 0</pose><geometry><box><size>0.2 12.0 2.5</size></box></geometry></collision>
+        <visual name="east_v"><pose>8.1 0 1.25 0 0 0</pose><geometry><box><size>0.2 12.0 2.5</size></box></geometry>
+          <material><ambient>0.7 0.7 0.68 1</ambient><diffuse>0.8 0.8 0.78 1</diffuse></material></visual>
+        <collision name="west"><pose>-8.1 0 1.25 0 0 0</pose><geometry><box><size>0.2 12.0 2.5</size></box></geometry></collision>
+        <visual name="west_v"><pose>-8.1 0 1.25 0 0 0</pose><geometry><box><size>0.2 12.0 2.5</size></box></geometry>
+          <material><ambient>0.7 0.7 0.68 1</ambient><diffuse>0.8 0.8 0.78 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- ===================== Storage platforms (destinations) ===================== -->
+    <model name="storage_platforms">
+      <static>true</static>
+      <link name="link">
+        <collision name="shelf_01"><pose>-3.0 5.3 0.125 0 0 0</pose><geometry><box><size>1.2 1.0 0.25</size></box></geometry></collision>
+        <visual name="shelf_01_v"><pose>-3.0 5.3 0.125 0 0 0</pose><geometry><box><size>1.2 1.0 0.25</size></box></geometry>
+          <material><ambient>0.1 0.25 0.6 1</ambient><diffuse>0.15 0.3 0.75 1</diffuse></material></visual>
+        <collision name="shelf_02"><pose>0.0 5.3 0.125 0 0 0</pose><geometry><box><size>2.8 1.0 0.25</size></box></geometry></collision>
+        <visual name="shelf_02_v"><pose>0.0 5.3 0.125 0 0 0</pose><geometry><box><size>2.8 1.0 0.25</size></box></geometry>
+          <material><ambient>0.1 0.25 0.6 1</ambient><diffuse>0.15 0.3 0.75 1</diffuse></material></visual>
+        <collision name="shelf_03"><pose>3.0 5.3 0.125 0 0 0</pose><geometry><box><size>1.2 1.0 0.25</size></box></geometry></collision>
+        <visual name="shelf_03_v"><pose>3.0 5.3 0.125 0 0 0</pose><geometry><box><size>1.2 1.0 0.25</size></box></geometry>
+          <material><ambient>0.1 0.25 0.6 1</ambient><diffuse>0.15 0.3 0.75 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- ===================== North racks (two levels, static) =====================
+      Two storage bays at the north wall, in the row of SHELF_01..03 (x = -5.2 and 5.2).
+      Each bay: 1.4 m wide (x) and 1.2 m deep (y from 4.8 to 6.0, against the wall); the
+      pallet is 0.8 x 0.8 m, thus 0.3 m of free space is at each side.
+        lower level: solid block up to 0.30 m. The Mecanum robot (lift 0.45 m) reaches it:
+                     the placement needs a fork top at 0.30 + 0.12 = 0.42 m.
+        upper level: deck at 1.30 m on four posts (0.25 m above the loads of the lower level;
+                     the clearance of a pallet on the lower deck is 1.25 - 1.00 m). Only the
+                     high-lift robot (lift 2.0 m) reaches it.
+      The front of the upper deck is flush with the front of the lower block (y = 4.8): the
+      LiDAR at 0.12 m sees this face for both levels (the same face check as SHELF_01..03).
+      The load pose is at y = 5.3 for both levels: the pallet front is 0.1 m behind the face,
+      as on the shelves. 0.3 m of free space remains behind the pallet.
+      The destinations are RACK_W_LOW, RACK_W_HIGH, RACK_E_LOW, RACK_E_HIGH in
+      forklift_task_manager/config/warehouse_mission.yaml. -->
+    <model name="north_racks">
+      <static>true</static>
+      <link name="link">
+        <collision name="rack_w_lower"><pose>-5.2 5.4 0.15 0 0 0</pose><geometry><box><size>1.4 1.2 0.3</size></box></geometry></collision>
+        <visual name="rack_w_lower_v"><pose>-5.2 5.4 0.15 0 0 0</pose><geometry><box><size>1.4 1.2 0.3</size></box></geometry>
+          <material><ambient>0.5 0.2 0.05 1</ambient><diffuse>0.65 0.3 0.1 1</diffuse></material></visual>
+        <collision name="rack_w_upper"><pose>-5.2 5.4 1.275 0 0 0</pose><geometry><box><size>1.4 1.2 0.05</size></box></geometry></collision>
+        <visual name="rack_w_upper_v"><pose>-5.2 5.4 1.275 0 0 0</pose><geometry><box><size>1.4 1.2 0.05</size></box></geometry>
+          <material><ambient>0.5 0.2 0.05 1</ambient><diffuse>0.65 0.3 0.1 1</diffuse></material></visual>
+        <collision name="rack_w_post_fl"><pose>-5.86 4.84 1.0 0 0 0</pose><geometry><box><size>0.08 0.08 2.0</size></box></geometry></collision>
+        <visual name="rack_w_post_fl_v"><pose>-5.86 4.84 1.0 0 0 0</pose><geometry><box><size>0.08 0.08 2.0</size></box></geometry>
+          <material><ambient>0.15 0.15 0.5 1</ambient><diffuse>0.2 0.2 0.6 1</diffuse></material></visual>
+        <collision name="rack_w_post_fr"><pose>-4.54 4.84 1.0 0 0 0</pose><geometry><box><size>0.08 0.08 2.0</size></box></geometry></collision>
+        <visual name="rack_w_post_fr_v"><pose>-4.54 4.84 1.0 0 0 0</pose><geometry><box><size>0.08 0.08 2.0</size></box></geometry>
+          <material><ambient>0.15 0.15 0.5 1</ambient><diffuse>0.2 0.2 0.6 1</diffuse></material></visual>
+        <collision name="rack_w_post_bl"><pose>-5.86 5.96 1.0 0 0 0</pose><geometry><box><size>0.08 0.08 2.0</size></box></geometry></collision>
+        <visual name="rack_w_post_bl_v"><pose>-5.86 5.96 1.0 0 0 0</pose><geometry><box><size>0.08 0.08 2.0</size></box></geometry>
+          <material><ambient>0.15 0.15 0.5 1</ambient><diffuse>0.2 0.2 0.6 1</diffuse></material></visual>
+        <collision name="rack_w_post_br"><pose>-4.54 5.96 1.0 0 0 0</pose><geometry><box><size>0.08 0.08 2.0</size></box></geometry></collision>
+        <visual name="rack_w_post_br_v"><pose>-4.54 5.96 1.0 0 0 0</pose><geometry><box><size>0.08 0.08 2.0</size></box></geometry>
+          <material><ambient>0.15 0.15 0.5 1</ambient><diffuse>0.2 0.2 0.6 1</diffuse></material></visual>
+        <collision name="rack_e_lower"><pose>5.2 5.4 0.15 0 0 0</pose><geometry><box><size>1.4 1.2 0.3</size></box></geometry></collision>
+        <visual name="rack_e_lower_v"><pose>5.2 5.4 0.15 0 0 0</pose><geometry><box><size>1.4 1.2 0.3</size></box></geometry>
+          <material><ambient>0.5 0.2 0.05 1</ambient><diffuse>0.65 0.3 0.1 1</diffuse></material></visual>
+        <collision name="rack_e_upper"><pose>5.2 5.4 1.275 0 0 0</pose><geometry><box><size>1.4 1.2 0.05</size></box></geometry></collision>
+        <visual name="rack_e_upper_v"><pose>5.2 5.4 1.275 0 0 0</pose><geometry><box><size>1.4 1.2 0.05</size></box></geometry>
+          <material><ambient>0.5 0.2 0.05 1</ambient><diffuse>0.65 0.3 0.1 1</diffuse></material></visual>
+        <collision name="rack_e_post_fl"><pose>4.54 4.84 1.0 0 0 0</pose><geometry><box><size>0.08 0.08 2.0</size></box></geometry></collision>
+        <visual name="rack_e_post_fl_v"><pose>4.54 4.84 1.0 0 0 0</pose><geometry><box><size>0.08 0.08 2.0</size></box></geometry>
+          <material><ambient>0.15 0.15 0.5 1</ambient><diffuse>0.2 0.2 0.6 1</diffuse></material></visual>
+        <collision name="rack_e_post_fr"><pose>5.86 4.84 1.0 0 0 0</pose><geometry><box><size>0.08 0.08 2.0</size></box></geometry></collision>
+        <visual name="rack_e_post_fr_v"><pose>5.86 4.84 1.0 0 0 0</pose><geometry><box><size>0.08 0.08 2.0</size></box></geometry>
+          <material><ambient>0.15 0.15 0.5 1</ambient><diffuse>0.2 0.2 0.6 1</diffuse></material></visual>
+        <collision name="rack_e_post_bl"><pose>4.54 5.96 1.0 0 0 0</pose><geometry><box><size>0.08 0.08 2.0</size></box></geometry></collision>
+        <visual name="rack_e_post_bl_v"><pose>4.54 5.96 1.0 0 0 0</pose><geometry><box><size>0.08 0.08 2.0</size></box></geometry>
+          <material><ambient>0.15 0.15 0.5 1</ambient><diffuse>0.2 0.2 0.6 1</diffuse></material></visual>
+        <collision name="rack_e_post_br"><pose>5.86 5.96 1.0 0 0 0</pose><geometry><box><size>0.08 0.08 2.0</size></box></geometry></collision>
+        <visual name="rack_e_post_br_v"><pose>5.86 5.96 1.0 0 0 0</pose><geometry><box><size>0.08 0.08 2.0</size></box></geometry>
+          <material><ambient>0.15 0.15 0.5 1</ambient><diffuse>0.2 0.2 0.6 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- ===================== East rack (static structure) ===================== -->
+    <model name="east_rack">
+      <static>true</static>
+      <pose>7.2 0 0 0 0 0</pose>
+      <link name="link">
+        <collision name="base"><pose>0 0 0.15 0 0 0</pose><geometry><box><size>0.8 6.0 0.3</size></box></geometry></collision>
+        <visual name="base_v"><pose>0 0 0.15 0 0 0</pose><geometry><box><size>0.8 6.0 0.3</size></box></geometry>
+          <material><ambient>0.5 0.2 0.05 1</ambient><diffuse>0.65 0.3 0.1 1</diffuse></material></visual>
+        <collision name="shelf_1"><pose>0 0 1.0 0 0 0</pose><geometry><box><size>0.8 6.0 0.05</size></box></geometry></collision>
+        <visual name="shelf_1_v"><pose>0 0 1.0 0 0 0</pose><geometry><box><size>0.8 6.0 0.05</size></box></geometry>
+          <material><ambient>0.5 0.2 0.05 1</ambient><diffuse>0.65 0.3 0.1 1</diffuse></material></visual>
+        <collision name="shelf_2"><pose>0 0 1.8 0 0 0</pose><geometry><box><size>0.8 6.0 0.05</size></box></geometry></collision>
+        <visual name="shelf_2_v"><pose>0 0 1.8 0 0 0</pose><geometry><box><size>0.8 6.0 0.05</size></box></geometry>
+          <material><ambient>0.5 0.2 0.05 1</ambient><diffuse>0.65 0.3 0.1 1</diffuse></material></visual>
+        <collision name="upright_s"><pose>0 -3.0 1.0 0 0 0</pose><geometry><box><size>0.8 0.08 2.0</size></box></geometry></collision>
+        <visual name="upright_s_v"><pose>0 -3.0 1.0 0 0 0</pose><geometry><box><size>0.8 0.08 2.0</size></box></geometry>
+          <material><ambient>0.15 0.15 0.5 1</ambient><diffuse>0.2 0.2 0.6 1</diffuse></material></visual>
+        <collision name="upright_m"><pose>0 0 1.0 0 0 0</pose><geometry><box><size>0.8 0.08 2.0</size></box></geometry></collision>
+        <visual name="upright_m_v"><pose>0 0 1.0 0 0 0</pose><geometry><box><size>0.8 0.08 2.0</size></box></geometry>
+          <material><ambient>0.15 0.15 0.5 1</ambient><diffuse>0.2 0.2 0.6 1</diffuse></material></visual>
+        <collision name="upright_n"><pose>0 3.0 1.0 0 0 0</pose><geometry><box><size>0.8 0.08 2.0</size></box></geometry></collision>
+        <visual name="upright_n_v"><pose>0 3.0 1.0 0 0 0</pose><geometry><box><size>0.8 0.08 2.0</size></box></geometry>
+          <material><ambient>0.15 0.15 0.5 1</ambient><diffuse>0.2 0.2 0.6 1</diffuse></material></visual>
+      </link>
+    </model>
+
+
+    <!-- ============================== Static obstacle ============================== -->
+    <model name="crate_stack">
+      <static>true</static>
+      <pose>6.0 -4.6 0.5 0 0 0.3</pose>
+      <link name="link">
+        <collision name="collision"><geometry><box><size>1.0 1.0 1.0</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>1.0 1.0 1.0</size></box></geometry>
+          <material><ambient>0.45 0.3 0.15 1</ambient><diffuse>0.6 0.4 0.2 1</diffuse></material></visual>
+      </link>
+    </model>
+  </world>
+</sdf>

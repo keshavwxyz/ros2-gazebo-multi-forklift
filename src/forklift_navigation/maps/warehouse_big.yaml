@@ -1,0 +1,13 @@
+# scripts/make_big_world.py drew this map from the shapes of warehouse_big.sdf
+# (outlines occupied, inside unknown, as in the SLAM maps). The map frame is the
+# world/mission frame. scripts/build_map.py --world big can replace it by a scan.
+image: warehouse_big.pgm
+mode: trinary
+resolution: 0.05
+origin:
+- -15.05
+- -7.05
+- 0
+negate: 0
+occupied_thresh: 0.65
+free_thresh: 0.196

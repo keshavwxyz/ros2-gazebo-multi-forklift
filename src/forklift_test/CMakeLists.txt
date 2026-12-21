@@ -18,6 +18,10 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_no_simulator_shortcuts test/test_no_simulator_shortcuts.py
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
+  ament_add_pytest_test(test_experiments test/test_experiments.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
+  ament_add_pytest_test(test_regression test/test_regression.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
 
   # Tier 2: no simulator (ros2_control mock hardware). These tests always run, also in CI.
   add_launch_test(test/test_mock_control.py
@@ -29,9 +33,15 @@ if(BUILD_TESTING)
   add_launch_test(test/test_fleet_coordinator.py
     TIMEOUT 900
     ENV ROS_DOMAIN_ID=110)
+  add_launch_test(test/test_fleet_zone_traffic.py
+    TIMEOUT 600
+    ENV ROS_DOMAIN_ID=119)
+  add_launch_test(test/test_fleet_reroute.py
+    TIMEOUT 600
+    ENV ROS_DOMAIN_ID=120)
 
   # Tier 3: Gazebo simulation. These tests need gz + GPU/EGL rendering. To disable them, use
-  #   colcon test --cmake-args -DFORKLIFT_SIM_TESTS=OFF   (or build with that option)
+  #   colcon build --cmake-args -DFORKLIFT_SIM_TESTS=OFF   (the option is read when the package is built)
   find_program(GZ_EXECUTABLE gz)
   option(FORKLIFT_SIM_TESTS "Run Gazebo simulation tests" ON)
   if(FORKLIFT_SIM_TESTS AND GZ_EXECUTABLE)

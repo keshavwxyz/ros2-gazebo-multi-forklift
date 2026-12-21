@@ -469,3 +469,28 @@ def test_parameter_file_overrides_geometry(tmp_path):
     assert m.point('left_drive_wheel_link', np.zeros(3))[1] == pytest.approx(0.45)
     lift_limit = m.joints['fork_lift_joint'].find('limit')
     assert float(lift_limit.get('upper')) == pytest.approx(1.5)
+
+
+# ------------------------------------------------------------------ camera on the fork carriage
+
+def test_the_camera_is_on_the_lift_and_has_the_configured_pose_at_q_zero(model):
+    """The camera has the pose of the old fixed mount when the lift is down."""
+    cam = P['sensors']['camera']
+    assert cam['on_lift'] is True
+    base_to = model.point('camera_link', np.zeros(3), q={'fork_lift_joint': 0.0})
+    np.testing.assert_allclose(base_to, [cam['x'], 0.0, cam['z']], atol=TOL)   # above the ground
+
+
+@pytest.mark.parametrize('q', [0.1, 0.45, 1.0])
+def test_the_camera_rises_with_the_forks_and_keeps_its_view_of_the_load(model, q):
+    """Same offset to the fork tips at each lift height: a load on the forks looks the same."""
+    low = {'fork_lift_joint': 0.0}
+    high = {'fork_lift_joint': q}
+    cam0 = model.point('camera_link', np.zeros(3), q=low)
+    cam1 = model.point('camera_link', np.zeros(3), q=high)
+    np.testing.assert_allclose(cam1 - cam0, [0.0, 0.0, q], atol=TOL)
+    tip0 = model.point('fork_tip_frame', np.zeros(3), q=low)
+    tip1 = model.point('fork_tip_frame', np.zeros(3), q=high)
+    np.testing.assert_allclose(cam1 - tip1, cam0 - tip0, atol=TOL)
+    np.testing.assert_allclose(model.tf('camera_optical_frame', q=high)[:3, :3],
+                               model.tf('camera_optical_frame', q=low)[:3, :3], atol=TOL)

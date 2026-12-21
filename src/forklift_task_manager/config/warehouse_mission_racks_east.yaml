@@ -1,0 +1,15 @@
+# Variant mission: three boxes, two of them to the two-level EAST rack (docs/racks.md). The warehouse
+# comes from warehouse_mission.yaml (`extends`); only the boxes differ. The boxes have their own
+# ids and Gazebo load models (the QR payload contains the destination).
+#
+# Start: ros2 launch forklift_bringup multi_sim.launch.py mission:=racks_east start_mission:=true
+#
+# BOX_J goes to the upper level of the east rack (only the high-lift robot), BOX_K to the lower
+# level (both robots), BOX_L to a floor shelf. The Mecanum robot parks at (5, 0), 2.7 m south of the
+# staging pose of the east rack: this mission tests how a robot passes a parked robot.
+extends: warehouse_mission.yaml
+
+boxes:
+  - {id: BOX_J, destination: RACK_E_HIGH, pickup: PICK_01}
+  - {id: BOX_K, destination: RACK_E_LOW, pickup: PICK_02}
+  - {id: BOX_L, destination: SHELF_02, pickup: PICK_03}

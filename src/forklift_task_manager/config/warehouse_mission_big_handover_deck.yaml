@@ -1,0 +1,23 @@
+# Handover on the RACK (a variant of warehouse_mission_big_handover.yaml): the transfer place of a
+# pallet is the LOWER deck of the same bay, right under the deck where it starts. forklift_1
+# (high lift) takes a pallet from the upper deck (1.30 m) and puts it on the lower deck (0.30 m)
+# of the same bay: it does not drive between the two legs. forklift_2 (Mecanum, 0.45 m lift)
+# reaches 0.30 m and takes it from there to the dock ramp.
+#
+#   ros2 launch forklift_bringup multi_sim.launch.py world:=big mission:=big_handover_deck \
+#        start_mission:=true
+#
+# The lower decks A1_LOW..A3_LOW must be empty: make_big_world.py keeps them free of stock
+# (it reads `via: HAND_<deck>` of this file). Each box has its own place, so no box waits for a
+# station and a waiting pallet stays inside the rack.
+extends: warehouse_mission_big.yaml
+
+transfers:
+  HAND_A1_LOW: {x: -11.0, y: 6.6, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  HAND_A2_LOW: {x: -8.0, y: 6.6, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  HAND_A3_LOW: {x: -5.0, y: 6.6, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+
+boxes:
+  - {id: BOX_R, destination: OUT_1, pickup: PICK_A1_HIGH, via: HAND_A1_LOW}
+  - {id: BOX_S, destination: OUT_2, pickup: PICK_A2_HIGH, via: HAND_A2_LOW}
+  - {id: BOX_X, destination: OUT_3, pickup: PICK_A3_HIGH, via: HAND_A3_LOW}

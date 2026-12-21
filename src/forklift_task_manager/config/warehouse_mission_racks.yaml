@@ -1,0 +1,17 @@
+# Variant mission: three boxes to the two-level racks (docs/racks.md).
+# The warehouse, the load, the places and the approach come from warehouse_mission.yaml
+# (`extends`). Only the boxes differ. The QR payload of a box contains its destination, thus
+# the boxes have other ids than BOX_A..C (other Gazebo load models).
+#
+# Start: ros2 launch forklift_bringup multi_sim.launch.py mission:=racks start_mission:=true
+#
+# BOX_D goes to the upper level of the west rack: only the high-lift robot can do it. BOX_F goes
+# to the lower level of the same rack and BOX_E to a floor shelf: both robots can do them.
+#
+# The east rack is in the variant racks_east (a robot passes the parked robot there).
+extends: warehouse_mission.yaml
+
+boxes:
+  - {id: BOX_D, destination: RACK_W_HIGH, pickup: PICK_01}
+  - {id: BOX_E, destination: SHELF_02, pickup: PICK_02}
+  - {id: BOX_F, destination: RACK_W_LOW, pickup: PICK_03}

@@ -3,10 +3,10 @@
 Status legend: **Decided** = the implementation uses this decision; **Provisional** = default
 selection, examine it again after the named phase validates it.
 
-The decisions were made for this environment (examined 2026-10-28, refer to
-`scripts/check_env.sh`): Ubuntu 24.04.5, ROS 2 Jazzy, Gazebo Sim 8.15 (Harmonic, ROS vendor
-packages), gz_ros2_control 1.2.20, ros2_control 4.48, Nav2 1.3.13, slam_toolbox 2.8.5,
-robot_localization 3.8.3, OpenCV 4.6.0, RTX 5060 Laptop (8 GB), 16 GB RAM.
+The decisions were made for this environment (examined 2026-12-07, refer to
+`scripts/check_env.sh`): Ubuntu 24.04.4, ROS 2 Jazzy, Gazebo Sim 8.11 (Harmonic, ROS vendor
+packages), gz_ros2_control 1.2.20, ros2_control 4.50, Nav2 1.3.14, slam_toolbox 2.8.5,
+robot_localization 3.8.4, OpenCV 4.6.0, RTX 4070 Laptop (8 GB), 30 GB RAM.
 
 ---
 
@@ -30,6 +30,12 @@ Upgrade path: `tricycle_controller` (installed) uses the same `TwistStamped` `cm
 Thus a steered drive wheel would change the URDF and the controller YAML, but not the autonomy
 code. Nav2 would then need a different `motion_model` and new controller tuning.
 
+The fleet also has one robot with 4 Mecanum wheels (`robot_type:=mecanum`, forklift_2). It uses
+the same xacro and the same nodes. Only the base controller (`mecanum_drive_controller`), the
+parameter overlay and the Nav2 settings (MPPI controller, Omni motion model) are different.
+Refer to the robot types in [robot_model.md](robot_model.md). The decision above is for the
+differential robots (`standard` and `high_lift`, forklift_1).
+
 Finding: with cylinder wheel collisions, DART put the contacts at the outer edge of the rim
 (effective track 0.92 m, not 0.80 m). This gave a 13% yaw-odometry error. Now the drive wheels
 have sphere collisions, and the odometry agrees with ground truth in 0.1°
@@ -43,7 +49,8 @@ One URDF `<ros2_control>` block. The xacro argument `sim_backend` selects the pl
 | `gazebo` | `gz_ros2_control/GazeboSimSystem` | Gazebo Harmonic |
 | `mock` | `mock_components/GenericSystem` | CI and integration tests with **no simulator** |
 
-Controllers: `diff_drive_controller` (drive, `enable_odom_tf: false`), a
+Controllers: `diff_drive_controller` (drive, `enable_odom_tf: false`; the Mecanum robot has
+`mecanum_drive_controller` with the same name `forklift_base_controller`), a
 `joint_trajectory_controller` on the **velocity** interface of the lift joint (refer to D4),
 and `joint_state_broadcaster`. The IMU is a Gazebo sensor, and the bridge sends it to ROS. It
 does not go through `imu_sensor_broadcaster`. Thus an adapter for a different simulator can
@@ -54,7 +61,8 @@ The mast is fixed to the chassis. `fork_lift_joint` is a **prismatic** carriage 
 limits, velocity limits and effort limits. The forks are rigidly attached to the carriage.
 `forklift_control/lift_controller` gives the `SetForkHeight` action. The controller:
 * refuses goals out of the limits (it does not clamp them);
-* plans a trapezoidal profile (≤0.15 m/s, 0.3 m/s²) in the joint velocity limit;
+* plans a trapezoidal profile in the joint velocity limit (default 0.15 m/s and 0.3 m/s²; a
+  robot type can change it, for example 0.50 m/s and 0.8 m/s² for `high_lift`);
 * sends the profile to the trajectory controller;
 * monitors the motion (tracking error against the profile *at the time stamp of the
   measurement*, timeout, old joint states);
@@ -104,19 +112,22 @@ placement.
 | Sensor | Mount (in `base_footprint`) | Default configuration | Reason |
 |---|---|---|---|
 | 2D LiDAR | Front center of the chassis, x=0.25, z=0.12, between the mast uprights | ~190° FOV (±95°), 10 Hz, 0.1–12 m | The scan plane goes below the lowest carriage bar (0.26 m), below the mast (starts at 0.17 m) and above lowered tines (0.05 m). It sees below a load that is lifted more than ~0.1 m. **Self-occlusion:** when the forks are below ~0.11 m, the fork shanks cross the plane at bearings ±61°. A scan filter masks those sectors. Rays out of ~±99° would hit the front face of the chassis, so the FOV is limited. A rear LiDAR covers the rear (refer to [multi_robot_coordination.md](multi_robot_coordination.md#rear-lidar)). |
-| RGB camera | Below the front edge of the overhead guard, x=0.14, z=2.00, 40° down | 1280×720, 70° HFOV, 10 Hz | The first plan was on the mast crossbar at ≈1.0 m. The geometry showed that the moving carriage would block that view during the lift. Thus the camera moved above the highest carriage position. Its frame does not change with the lift state. At 40° down, the fork tips are at the bottom of the image, and a QR code at 0.4 m height is visible from ≈1.0 m to ≈4.9 m. Tests make sure of the two conditions. |
+| 2D LiDAR (rear) | Rear face of the chassis, x=−1.19, z=0.12, points to the rear | 181 beams in ±90° (1°), 10 Hz, 0.1–8 m | Guards all reverse motion (`rear_safety`). |
+| RGB camera | Below the front edge of the overhead guard (pose at lift q = 0): x=0.14, z=2.00, 40° down. It is on the fork carriage (`sensors.camera.on_lift: true`) and rises with the forks. | 1280×720, 70° HFOV, 10 Hz | The first plan was on the mast crossbar at ≈1.0 m. The geometry showed that the moving carriage would block that view during the lift. Thus the camera moved to the top of the robot. Later it moved onto the carriage, so that a load on the forks, or on a high deck at the fork height, is always in the same place of the image ([racks.md](racks.md)). At 40° down, the fork tips are at the bottom of the image, and a QR code at 0.4 m height is visible from ≈1.0 m to ≈4.9 m with the lift down. Tests make sure of the two conditions. |
 | IMU | Center of the chassis, x=−0.45, z=0.30 | 100 Hz | Yaw rate for the EKF |
 | Wheel encoders | Drive joints through ros2_control | controller rate 50 Hz | `diff_drive_controller` odometry |
 | Fork height | Lift joint state | 50 Hz | Already in `/joint_states` |
 
 QR size: the payload `BOX_A:SHELF_01` (14 bytes) fits in QR version 1 (21×21 modules). At a
-printed size of 0.30 m and a range of 2.5 m, the camera above gives ≈3 px/module before
-foreshortening (the lifted camera sees the QR code ≈30–40° off-axis). This is near the
-practical decode limit. [perception.md](perception.md) gives the measured decode range.
+printed size of 0.30 m, the camera (focal length 914 px) gives ≈5 px/module at 2.5 m and
+≈3 px/module at 4.25 m before foreshortening (the camera sees the QR code 22–46° off-axis in the decode range).
+≈3 px/module is near the practical decode limit. [perception.md](perception.md) gives the
+measured decode range.
 
 ## D7. State estimation and TF authority — Decided
 * `odom → base_footprint`: **robot_localization EKF** (`two_d_mode`). It uses only the
-  wheel-odometry *velocities* (vx, vyaw) and the IMU *yaw rate*. It does not use:
+  wheel-odometry *velocities* (vx, vy, vyaw; vy is 0 for a differential drive, and it is measured
+  for the Mecanum robot) and the IMU *yaw rate*. It does not use:
   * the odometry pose (this would count the same encoder data two times);
   * the IMU absolute orientation (the Gazebo IMU orientation is world-referenced, and thus
     almost ground truth);
@@ -142,17 +153,20 @@ practical decode limit. [perception.md](perception.md) gives the measured decode
   and only the evaluation tests use it.
 
 ## D8. Navigation — Decided (validated in Gazebo; refer to [navigation.md](navigation.md))
-* Planner: Smac 2D (or NavFn). Controller: Regulated Pure Pursuit (deterministic, low cost,
-  rotate-to-heading for a differential drive). MPPI is the fallback if RPP has problems in
-  narrow aisles.
+* Planner: Smac 2D (`GridBased`). While two forklifts carry one load, the planner `Formation`
+  (Smac Hybrid, Dubin, forward only) plans for the polygon of the whole formation. Controller:
+  Regulated Pure Pursuit (deterministic, low cost, rotate-to-heading for a differential drive).
+  The Mecanum robot uses MPPI with the Omni motion model (overlay `forklift_mecanum.yaml`).
 * Velocity smoother → collision monitor → command arbiter.
-* Footprint: a polygon that covers the chassis **and the forks**. With a load, the task manager
-  publishes a larger footprint on the `footprint` topic of the costmaps (Nav2 accepts footprint
-  changes during operation).
+* Footprint: a polygon that covers the chassis **and the forks**. With a load, `load_handler`
+  calls the service `navigation/set_load_state`, and `footprint_manager` publishes a larger
+  footprint on the `footprint` topic of the costmaps (Nav2 accepts footprint changes during
+  operation). In a joint carry, the polygon covers the whole load and the partner.
 * **Nav2 does not do the last fork insertion.** The pallet is an obstacle in the costmap. Nav2
-  moves the robot to a *staging pose* approximately 1.5 m in front of the target. A dedicated
-  camera-guided approach controller then aligns and inserts at low speed. It refuses to insert
-  when the lateral or heading error is more than the tolerance.
+  moves the robot to a *staging pose* in front of the target (the fork tips are 0.8 m in front
+  of the pallet face, `approach.staging_gap`). The `load_handler` skills (`PickupLoad`,
+  `PlaceLoad`) then align and insert with the camera at low speed. They refuse to insert when
+  the lateral or heading error is more than the tolerance.
 * In Jazzy, `diff_drive_controller` uses `geometry_msgs/TwistStamped`. The Nav2
   `enable_stamped_cmd_vel` is false by default in Jazzy. Thus it is set to true on each
   velocity publisher (tested).
@@ -163,8 +177,9 @@ practical decode limit. [perception.md](perception.md) gives the measured decode
 
 ## D9. Command arbitration and safety — Decided (validated in Gazebo)
 `twist_mux` (installed) is in front of the drive controller: e-stop lock > teleop > approach
-controller > Nav2, with a timeout for each source. Thus a publisher that stops causes the robot
-to stop. Inputs: `/cmd_vel/teleop`, `/cmd_vel/approach`, `/cmd_vel/nav` →
+(`load_handler`) > Nav2, with a timeout for each source. Thus a publisher that stops causes the
+robot to stop. Inputs: `/cmd_vel/teleop`, `/cmd_vel/approach`, `/cmd_vel/nav` →
+`/cmd_vel/safety_in` → `rear_safety` (it blocks or slows reverse motion with the rear LiDAR) →
 `/forklift_base_controller/cmd_vel`. `twist_mux` accepts `use_stamped: true` (verified), so no
 relay is necessary. Tests make sure that the e-stop lock (`/estop`, priority 255, no timeout)
 stops the motion, that its release starts the motion again, and that the robot brakes when the
@@ -201,15 +216,17 @@ block.
 The specification suggests a top-level `config/`, `maps/` and `worlds/`. ROS 2 launch files
 find resources through `get_package_share_directory`, which sees only the files that a package
 installs. Thus the configurations are in their **owner package** (`src/<pkg>/config/...`), the
-maps in `forklift_navigation/maps`, and the worlds in `forklift_simulation/worlds`. The single
-source of truth for the boxes and destinations is
-`forklift_task_manager/config/warehouse_mission.yaml`. The files for a specified simulator
+maps in `forklift_navigation/maps`, and the worlds in `forklift_simulation/worlds`. A world has
+one `.sdf` and one map with the same name (`warehouse`, `warehouse_open`, `warehouse_columns`).
+The single source of truth for the boxes and destinations is
+`forklift_task_manager/config/warehouse_mission.yaml`. The variants
+(`warehouse_mission_<name>.yaml`: `racks`, `racks_east`, `racks_pick`, `carry`) extend it. The files for a specified simulator
 (worlds, bridge YAML, gz plugin xacro) are only in `forklift_simulation`.
 
 ## D13. Canonical topic contract (simulator adapter boundary) — Decided
 The autonomy packages use only these names. Each simulator adapter (for example the Gazebo
 bridge YAML) must supply them:
-`/clock`, `/scan`, `/camera/image_raw`, `/camera/camera_info`, `/imu/data`, `/joint_states`
+`/clock`, `/scan`, `/scan_rear`, `/camera/image_raw`, `/camera/camera_info`, `/imu/data`, `/joint_states`
 (through ros2_control), with `/forklift_base_controller/cmd_vel` and the lift controller
 command as inputs.
 
@@ -221,8 +238,11 @@ command as inputs.
 3. **Simulation** (launch_testing + headless Gazebo): sensors, motion, QR decode from rendered
    images, pickup and placement, full mission.
 
-If Gazebo is not available (for example in CI), the tier-3 tests are skipped and reported as
-**not executed**.
+If Gazebo is not available (for example in CI), CMake does not register the tier-3 tests and
+prints a warning: they are **not executed**.
+
+`scripts/regress.py` is outside the tiers. It runs one mission many times in Gazebo (also the
+joint carry, with a walking person) and judges each run ([testing.md](testing.md)).
 
 ## Known environment problem
 On the network of the test computer, the IPv6 connection to `download.ros.org` times out.
@@ -246,3 +266,6 @@ solution is to prefer IPv4 in `/etc/gai.conf`.
 | 7 ✅ | `forklift_task_manager` state machine and mission | The three-box mission completes headless |
 | 8 ✅ | Failure-case tests, CI, documents | All the tiers operate; the items that are not tested are listed |
 | 9 ✅ | `forklift_fleet`: two forklifts, fleet coordinator, rear LiDAR | The two-forklift mission completes 3/3 in Gazebo with no overlap |
+
+These phases are the original build of the system. The later work (two robot types, racks,
+person layer, joint carry of one load by two forklifts) is in [PROJECT_PLAN.md](PROJECT_PLAN.md).

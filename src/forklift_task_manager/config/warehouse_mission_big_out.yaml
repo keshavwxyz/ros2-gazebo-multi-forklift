@@ -1,0 +1,15 @@
+# Variant mission for the BIG hall: four outgoing pallets, from the racks to the dock ramps
+# (OUT_1..OUT_4, deck at 0.25 m). Use it with world:=big:
+#
+#   ros2 launch forklift_bringup multi_sim.launch.py world:=big mission:=big_out start_mission:=true
+#
+# The pallets start on the rack decks (the simulation puts them there). B6_HIGH is the upper deck
+# (1.30 m): only the high-lift robot can take it. The places come from warehouse_mission_big.yaml
+# (made by make_big_world.py); this file gives only the boxes.
+extends: warehouse_mission_big.yaml
+
+boxes:
+  - {id: BOX_T, destination: OUT_1, pickup: PICK_A4_LOW}
+  - {id: BOX_U, destination: OUT_3, pickup: PICK_B6_HIGH}
+  - {id: BOX_V, destination: OUT_2, pickup: PICK_C2_LOW}
+  - {id: BOX_W, destination: OUT_4, pickup: PICK_D5_LOW}

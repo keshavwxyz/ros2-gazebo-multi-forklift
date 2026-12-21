@@ -73,6 +73,15 @@ def test_transient_failures_are_retried_then_succeed():
     assert trace.count((S.PICKUP, 'BOX_A')) == 2
 
 
+def test_a_failed_partner_of_a_joint_load_is_tried_again_together():
+    m = started()
+    trace = run(m, {(S.PICKUP, 'BOX_A'): ['PARTNER_FAILED'],
+                    (S.PLACE_BOX, 'BOX_C'): ['PARTNER_FAILED']})
+    assert m.success
+    assert trace.count((S.PICKUP, 'BOX_A')) == 2
+    assert trace.count((S.PLACE_BOX, 'BOX_C')) == 2
+
+
 def test_retry_counter_resets_after_success():
     m = started()
     run(m, {(S.NAVIGATE_TO_PICKUP, 'BOX_A'): ['NAVIGATION_FAILED'] * 2,

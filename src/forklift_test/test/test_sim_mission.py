@@ -40,7 +40,7 @@ from std_srvs.srv import Trigger
 
 MISSION = load_mission(default_mission_path())
 HOME = MISSION.home
-MAX_LOAD_SPEED = 0.6          # m/s: robot limit 0.4 + margin; a higher speed = teleport
+MAX_LOAD_SPEED = 1.2          # m/s: fastest robot (Mecanum, 1.0) + margin; higher = teleport
 PLACE_TOL, PLACE_YAW_TOL_DEG, REST_Z_TOL, TILT_TOL_DEG = 0.10, 5.0, 0.01, 3.0
 HOME_TOL = 0.30
 MISSION_TIMEOUT_WALL = 2400.0

@@ -1,5 +1,7 @@
 """Footprint polygons: load, point containment and distances (no ROS)."""
 
+import math
+
 import numpy as np
 import yaml
 
@@ -15,6 +17,64 @@ def load_footprints(path):
             raise ValueError(f'footprint {name}: need >= 3 [x, y] points')
         result[name] = poly
     return result
+
+
+def joint_footprint(own, side, spacing=1.2, load_width=2.4, partner_half=0.62,
+                    partner_rear=-1.30, pad=0.05):
+    """
+    Return the footprint of a robot that carries one load together with a partner beside it.
+
+    own: the `loaded` footprint (CCW, starts at the front left); side: +1 if the partner is on
+    the left, -1 on the right; spacing: distance between the two robots (m); load_width: width
+    of the shared load (it is centred between the robots). The outline covers the own robot, the
+    whole load (its edge on the far side of the partner) and the partner (a box of half-width
+    `partner_half` from `partner_rear` to the front of the own footprint). The partner and the
+    load are part of the robot then: the scan self-filter removes them and Nav2 checks the
+    whole formation against obstacles.
+    """
+    pts = np.asarray(own, dtype=float).copy()
+    if side < 0:
+        pts[:, 1] = -pts[:, 1]
+        pts = pts[::-1]                                    # the mirror turns the order around
+    front = float(pts[:, 0].max())
+    far = max(spacing / 2.0 + load_width / 2.0, spacing + partner_half) + pad
+    near = load_width / 2.0 - spacing / 2.0 + pad         # the load edge on the own side
+    rear = min(float(pts[:, 0].min()), partner_rear)
+    n = len(pts)
+    start = next(i for i in range(n) if pts[i][1] < 0.0 and pts[i - 1][1] >= 0.0)
+    run = []
+    for k in range(n):
+        x, y = pts[(start + k) % n]
+        if y >= 0.0:
+            break
+        run.append((float(x), float(y)))                   # the own side, rear to front
+    # the body up to the mast, then the shared load instead of the fork section
+    chain = [(x, y) for x, y in run if x < 0.41 - 1e-9 or y <= -0.45]
+    chain += [(0.41, -near), (front, -near)]
+    poly = np.asarray([(front, far), (rear, far)] + chain, dtype=float)
+    if side < 0:
+        poly[:, 1] = -poly[:, 1]
+        poly = poly[::-1]
+    return poly
+
+
+def circle_footprint(radius, sides=16):
+    """
+    Return a regular polygon (N, 2) whose inscribed circle has `radius` (m).
+
+    It is the footprint of a planner that models the robot as a circle (nav2_params.yaml writes
+    the same polygon as the `footprint` of the global costmap).
+    """
+    r = radius / math.cos(math.pi / sides)
+    angles = 2.0 * math.pi * np.arange(sides) / sides
+    return np.column_stack([r * np.cos(angles), r * np.sin(angles)])
+
+
+def active_footprint(footprints, loaded, joint_side=0):
+    """Return the footprint for the load state (and the partner side of a joint load, 0 = none)."""
+    if loaded and joint_side:
+        return joint_footprint(footprints['loaded'], 1 if joint_side > 0 else -1)
+    return footprints['loaded' if loaded else 'unloaded']
 
 
 def to_nav2_string(poly):

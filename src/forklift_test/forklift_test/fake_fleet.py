@@ -18,8 +18,11 @@ from forklift_interfaces.msg import RobotStatus
 from forklift_task_manager.mission_config import default_mission_path, load_mission
 from geometry_msgs.msg import Point
 from nav2_msgs.action import BackUp, NavigateToPose
+import numpy as np
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
+from sensor_msgs.msg import PointCloud2
+from sensor_msgs_py import point_cloud2
 from std_srvs.srv import Trigger
 
 MISSION = load_mission(default_mission_path())
@@ -32,12 +35,15 @@ class FakeRobot:
         self.x, self.y, self.yaw = x, y, 0.0
         # m/s of the fake robot (fast: thus, the tests are short)
         self.speed = speed
+        # s of the pickup and of the placement (real robots: about 20 s; short in most tests)
+        self.handling = 0.5
         self.state, self.mission_state = 'IDLE', 'IDLE'
         self.box, self.dest = '', ''
         self.carrying = self.paused = self.nav_active = False
         self.path = []
         self.picked, self.delivered = [], []
         self.goals = []                    # box lists of each accepted RunMission goal
+        self.leg_goals = []                # (box list, leg) of each accepted goal
         self.backups = 0
         self.pause_calls = self.resume_calls = 0
         self.heartbeat = True              # False: stop the heartbeat (robot lost)
@@ -46,6 +52,10 @@ class FakeRobot:
         # stop the motion (the robot cannot move), but continue the heartbeat
         self.freeze = False
         self.lose_heartbeat_at = ''        # mission state at which the heartbeat stops
+        # keep-out area (x, y, radius) that the coordinator gave (fleet/keepout); the fake robot
+        # goes around it, like Nav2 with the keep-out points in the costmap. avoid = False: it
+        # finds no route (it drives straight on)
+        self.keepout, self.avoid = None, True
         self.rear_state = 'CLEAR'          # rear-LiDAR state that the robot reports
         self.lock = threading.Lock()
         cb = ReentrantCallbackGroup()
@@ -59,6 +69,8 @@ class FakeRobot:
                      cancel_callback=lambda _g: CancelResponse.ACCEPT, callback_group=cb)
         ActionServer(node, BackUp, f'{ns}/backup', execute_callback=self._backup,
                      callback_group=cb)
+        node.create_subscription(PointCloud2, f'{ns}/fleet/keepout', self._on_keepout, 10,
+                                 callback_group=cb)
         node.create_service(Trigger, f'{ns}/mission/pause', self._pause, callback_group=cb)
         node.create_service(Trigger, f'{ns}/mission/resume', self._resume, callback_group=cb)
 
@@ -79,29 +91,67 @@ class FakeRobot:
         s.mission_running = self.mission_state not in (
             'IDLE', 'MISSION_COMPLETE', 'MISSION_FAILED')
         s.nav_active = self.nav_active
+        s.nav_ready, s.systems_ready = True, True    # the coordinator needs both for a robot
         s.path_ahead = [Point(x=float(px), y=float(py)) for px, py in self.path[:24]]
         self.pub.publish(s)
 
     # ------------------------------------------------------------------ motion
 
+    def _on_keepout(self, msg):
+        xy = np.asarray(point_cloud2.read_points_numpy(msg, field_names=('x', 'y'),
+                                                       skip_nans=True), dtype=float)
+        if xy.size == 0:
+            self.keepout = None
+            return
+        xy = xy.reshape(-1, 2)
+        centre = xy.mean(axis=0)
+        self.keepout = (float(centre[0]), float(centre[1]),
+                        float(np.max(np.hypot(*(xy - centre).T))))
+
+    def waypoint(self, tx, ty):
+        """Return the point to drive to: the target, or a point beside the keep-out area."""
+        if not (self.avoid and self.keepout):
+            return tx, ty
+        cx, cy, r = self.keepout
+        dx, dy = tx - self.x, ty - self.y
+        length2 = dx * dx + dy * dy
+        if length2 < 1e-9:
+            return tx, ty
+        u = max(0.0, min(1.0, ((cx - self.x) * dx + (cy - self.y) * dy) / length2))
+        px, py = self.x + u * dx, self.y + u * dy
+        if math.hypot(cx - px, cy - py) >= r + 0.3:
+            return tx, ty
+        length = math.sqrt(length2)
+        nx, ny = -dy / length, dx / length
+        side = (cx - px) * nx + (cy - py) * ny
+        sign = -1.0 if side > 0 else 1.0
+        return cx + sign * nx * (r + 0.8), cy + sign * ny * (r + 0.8)
+
     def drive_to(self, tx, ty, goal_handle=None):
-        """Move in a straight line. Publish the remaining line as the planned path."""
+        """Move in a straight line (around a keep-out area). Publish the line as the plan."""
         self.nav_active = True
         try:
             while True:
                 if goal_handle is not None and goal_handle.is_cancel_requested:
                     return False
                 d = math.hypot(tx - self.x, ty - self.y)
-                n = max(1, int(d / 0.25))
-                self.path = [(self.x + (tx - self.x) * i / n, self.y + (ty - self.y) * i / n)
+                wx, wy = self.waypoint(tx, ty)
+                n = max(1, int(math.hypot(wx - self.x, wy - self.y) / 0.25))
+                self.path = [(self.x + (wx - self.x) * i / n, self.y + (wy - self.y) * i / n)
                              for i in range(n + 1)]
+                if (wx, wy) != (tx, ty):
+                    m = max(1, int(math.hypot(tx - wx, ty - wy) / 0.25))
+                    self.path += [(wx + (tx - wx) * i / m, wy + (ty - wy) * i / m)
+                                  for i in range(1, m + 1)]
                 if d < 0.05:
                     return True
                 if not (self.paused or self.freeze):
-                    step = min(d, self.speed * 0.1)
-                    self.yaw = math.atan2(ty - self.y, tx - self.x)
-                    self.x += step * (tx - self.x) / d
-                    self.y += step * (ty - self.y) / d
+                    dw = math.hypot(wx - self.x, wy - self.y)
+                    step = min(dw, self.speed * 0.1)
+                    if dw > 1e-6:
+                        self.yaw = math.atan2(wy - self.y, wx - self.x)
+                        self.x += step * (wx - self.x) / dw
+                        self.y += step * (wy - self.y) / dw
                 time.sleep(0.1)
         finally:
             self.path, self.nav_active = [], False
@@ -130,27 +180,31 @@ class FakeRobot:
 
     def _run(self, goal_handle):
         boxes = list(goal_handle.request.box_ids)
+        leg = int(getattr(goal_handle.request, 'leg', 0))
         self.goals.append(boxes)
+        self.leg_goals.append((boxes, leg))
         result = RunMission.Result()
         for box in boxes:
             b = MISSION.box(box)
+            # Handover: leg 1 ends at the transfer station, leg 2 starts there (0 = both).
+            step = MISSION.leg(box, leg)
             self.box, self.dest = box, ''
             self.set_state('NAVIGATING_TO_PICKUP', 'NAVIGATE_TO_PICKUP')
-            p = MISSION.pickup_staging(box)
+            p = MISSION.staging_pose(MISSION.pickups[step.pickup_id])
             if not self.drive_to(p.x, p.y, goal_handle) or not self.heartbeat:
                 return self._abort(goal_handle, result)
             self.set_state('PICKING', 'ALIGN_FORKS')
             self.dest = b.destination                 # "decoded from the QR code"
-            if not self.wait(0.5, goal_handle) or not self.heartbeat:
+            if not self.wait(self.handling, goal_handle) or not self.heartbeat:
                 return self._abort(goal_handle, result)
             self.carrying = True
             self.picked.append(box)
             self.set_state('NAVIGATING_TO_DESTINATION', 'NAVIGATE_TO_DESTINATION')
-            d = MISSION.destination_staging(b.destination)
+            d = MISSION.destination_staging(step.destination_id)
             if not self.drive_to(d.x, d.y, goal_handle) or not self.heartbeat:
                 return self._abort(goal_handle, result)
             self.set_state('PLACING', 'PLACE_BOX')
-            if not self.wait(0.5, goal_handle):
+            if not self.wait(self.handling, goal_handle):
                 return self._abort(goal_handle, result)
             self.carrying = False
             self.delivered.append(box)

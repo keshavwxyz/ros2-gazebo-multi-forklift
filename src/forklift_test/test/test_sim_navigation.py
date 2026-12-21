@@ -44,7 +44,9 @@ from std_srvs.srv import SetBool
 from tf2_ros import Buffer, TransformException, TransformListener
 import yaml
 
-GOAL_POS_TOL, GOAL_YAW_TOL_DEG = 0.15, 5.0
+# Nav2 goal tolerance: 0.15 m and 0.15 rad (8.6 deg, nav2_params.yaml; the load handler turns
+# in place afterwards). The test allows the tolerance plus a margin for the measurement.
+GOAL_POS_TOL, GOAL_YAW_TOL_DEG = 0.15, 10.0
 LOC_POS_TOL, LOC_YAW_TOL_DEG = 0.15, 3.0
 OBSTACLE = (-4.6, -1.0, 0.7)      # x, y, edge: crate put on the path home -> PICK_01
 

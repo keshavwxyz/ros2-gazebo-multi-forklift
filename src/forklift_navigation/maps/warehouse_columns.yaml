@@ -1,0 +1,16 @@
+# scripts/make_open_world.py made this map from warehouse.pgm: the columns at x = +-2.5, a wide SHELF_02.
+# scripts/build_map.py made this map (slam_toolbox, mapping mode, no movable loads).
+# The origin is moved by the mapping start pose. Thus, the map frame == world/mission frame.
+# The two north racks (x = -5.2 and 5.2, y from 4.8 to 6.0) were added to the world later: their
+# outline is drawn into the image in the style of the SLAM map of SHELF_01..03 (outline occupied,
+# inside unknown). Run scripts/build_map.py again to replace the image with a scan of the world.
+image: warehouse_columns.pgm
+mode: trinary
+resolution: 0.05
+origin:
+- -8.023
+- -6.052
+- 0
+negate: 0
+occupied_thresh: 0.65
+free_thresh: 0.196

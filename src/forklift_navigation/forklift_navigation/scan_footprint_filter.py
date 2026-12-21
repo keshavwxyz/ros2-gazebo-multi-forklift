@@ -14,7 +14,7 @@ applies here (unloaded until it gets a different state).
 import math
 import signal
 
-from forklift_navigation.footprint import load_footprints, self_hit_mask
+from forklift_navigation.footprint import active_footprint, load_footprints, self_hit_mask
 import numpy as np
 import rclpy
 from rclpy.executors import ExternalShutdownException
@@ -22,7 +22,7 @@ from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, qos_profile_sensor_data, QoSProfile, ReliabilityPolicy
 from rclpy.time import Time
 from sensor_msgs.msg import LaserScan
-from std_msgs.msg import Bool
+from std_msgs.msg import Bool, Int8
 from tf2_ros import Buffer, TransformException, TransformListener
 
 
@@ -40,6 +40,7 @@ class ScanFootprintFilter(Node):
         self.margin = p('margin', 0.05).value
         self.footprints = load_footprints(p('footprints_file', '').value)
         self.footprint = self.footprints['unloaded']
+        self.loaded, self.joint_side = False, 0
         self.tf = Buffer()
         self.tf_listener = TransformListener(self.tf, self)
         self.sensor_in_base = None             # (x, y, yaw) of the scan frame
@@ -50,9 +51,15 @@ class ScanFootprintFilter(Node):
         latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
                              durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(Bool, 'navigation/load_state', self._on_load_state, latched)
+        self.create_subscription(Int8, 'navigation/joint_side', self._on_joint_side, latched)
 
     def _on_load_state(self, msg):
-        self.footprint = self.footprints['loaded' if msg.data else 'unloaded']
+        self.loaded = msg.data
+        self.footprint = active_footprint(self.footprints, self.loaded, self.joint_side)
+
+    def _on_joint_side(self, msg):
+        self.joint_side = msg.data
+        self.footprint = active_footprint(self.footprints, self.loaded, self.joint_side)
 
     def _on_scan(self, msg):
         if self.sensor_in_base is None:

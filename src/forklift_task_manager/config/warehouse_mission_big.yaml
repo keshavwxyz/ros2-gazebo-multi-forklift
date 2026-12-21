@@ -1,0 +1,176 @@
+# Mission of the BIG hall (30 x 32 m, worlds/warehouse_big.sdf). DO NOT EDIT: the
+# script forklift_simulation/scripts/make_big_world.py writes this file (all places of
+# the hall and the four incoming boxes). Use it only with world:=big:
+#
+#   ros2 launch forklift_bringup multi_sim.launch.py world:=big mission:=big start_mission:=true
+#
+# The four incoming pallets go from the dock lanes IN_1..IN_4 to the racks. C5_HIGH is
+# the upper deck (1.30 m): only the high-lift robot. warehouse_mission_big_out.yaml and
+# warehouse_mission_big_carry.yaml extend this file.
+#
+# Rows (the load is 0.5 m behind the face; bays 1..6 from the west to the east):
+#   A: y = 6.6, face to the south, x = -11.0, -8.0, -5.0, 5.0, 8.0, 11.0
+#   B: y = 8.0, face to the north, x = -11.0, -8.0, -5.0, 5.0, 8.0, 11.0
+#   C: y = 15.5, face to the south, x = -11.0, -8.0, -5.0, 5.0, 8.0, 11.0
+#   D: y = 16.9, face to the north, x = -11.0, -8.0, -5.0, 5.0, 8.0, 11.0
+#   E: y = 24.4, face to the south, x = -12.6, -9.6, -6.6, -3.6, 3.6, 6.6, 9.6, 12.6
+#   IN_1..4 (floor lanes, pickups) and OUT_1..4 (ramps of 0.25 m) at the south wall
+#   TRANSFER_1..2 (handover stations on the floor, y = 3.0): a pickup and a destination
+extends: warehouse_mission.yaml
+
+pickups:
+  PICK_A1_LOW: {x: -11.0, y: 6.6, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_A1_HIGH: {x: -11.0, y: 6.6, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_A2_LOW: {x: -8.0, y: 6.6, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_A2_HIGH: {x: -8.0, y: 6.6, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_A3_LOW: {x: -5.0, y: 6.6, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_A3_HIGH: {x: -5.0, y: 6.6, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_A4_LOW: {x: 5.0, y: 6.6, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_A4_HIGH: {x: 5.0, y: 6.6, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_A5_LOW: {x: 8.0, y: 6.6, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_A5_HIGH: {x: 8.0, y: 6.6, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_A6_LOW: {x: 11.0, y: 6.6, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_A6_HIGH: {x: 11.0, y: 6.6, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_B1_LOW: {x: -11.0, y: 8.0, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_B1_HIGH: {x: -11.0, y: 8.0, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_B2_LOW: {x: -8.0, y: 8.0, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_B2_HIGH: {x: -8.0, y: 8.0, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_B3_LOW: {x: -5.0, y: 8.0, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_B3_HIGH: {x: -5.0, y: 8.0, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_B4_LOW: {x: 5.0, y: 8.0, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_B4_HIGH: {x: 5.0, y: 8.0, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_B5_LOW: {x: 8.0, y: 8.0, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_B5_HIGH: {x: 8.0, y: 8.0, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_B6_LOW: {x: 11.0, y: 8.0, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_B6_HIGH: {x: 11.0, y: 8.0, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_C1_LOW: {x: -11.0, y: 15.5, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_C1_HIGH: {x: -11.0, y: 15.5, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_C2_LOW: {x: -8.0, y: 15.5, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_C2_HIGH: {x: -8.0, y: 15.5, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_C3_LOW: {x: -5.0, y: 15.5, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_C3_HIGH: {x: -5.0, y: 15.5, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_C4_LOW: {x: 5.0, y: 15.5, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_C4_HIGH: {x: 5.0, y: 15.5, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_C5_LOW: {x: 8.0, y: 15.5, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_C5_HIGH: {x: 8.0, y: 15.5, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_C6_LOW: {x: 11.0, y: 15.5, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_C6_HIGH: {x: 11.0, y: 15.5, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_D1_LOW: {x: -11.0, y: 16.9, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_D1_HIGH: {x: -11.0, y: 16.9, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_D2_LOW: {x: -8.0, y: 16.9, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_D2_HIGH: {x: -8.0, y: 16.9, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_D3_LOW: {x: -5.0, y: 16.9, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_D3_HIGH: {x: -5.0, y: 16.9, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_D4_LOW: {x: 5.0, y: 16.9, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_D4_HIGH: {x: 5.0, y: 16.9, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_D5_LOW: {x: 8.0, y: 16.9, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_D5_HIGH: {x: 8.0, y: 16.9, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_D6_LOW: {x: 11.0, y: 16.9, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_D6_HIGH: {x: 11.0, y: 16.9, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_E1_LOW: {x: -12.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_E1_HIGH: {x: -12.6, y: 24.4, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_E2_LOW: {x: -9.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_E2_HIGH: {x: -9.6, y: 24.4, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_E3_LOW: {x: -6.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_E3_HIGH: {x: -6.6, y: 24.4, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_E4_LOW: {x: -3.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_E4_HIGH: {x: -3.6, y: 24.4, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_E5_LOW: {x: 3.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_E5_HIGH: {x: 3.6, y: 24.4, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_E6_LOW: {x: 6.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_E6_HIGH: {x: 6.6, y: 24.4, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_E7_LOW: {x: 9.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_E7_HIGH: {x: 9.6, y: 24.4, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  PICK_E8_LOW: {x: 12.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  PICK_E8_HIGH: {x: 12.6, y: 24.4, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  IN_1: {x: -12.6, y: -5.6, yaw: 1.5708}
+  IN_2: {x: -9.6, y: -5.6, yaw: 1.5708}
+  IN_3: {x: -6.6, y: -5.6, yaw: 1.5708}
+  IN_4: {x: -3.6, y: -5.6, yaw: 1.5708}
+  PICK_BIG_W: {x: -0.6, y: -5.6, yaw: 1.5708}
+  PICK_BIG_E: {x: 0.6, y: -5.6, yaw: 1.5708}
+
+destinations:
+  A1_LOW: {x: -11.0, y: 6.6, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  A1_HIGH: {x: -11.0, y: 6.6, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  A2_LOW: {x: -8.0, y: 6.6, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  A2_HIGH: {x: -8.0, y: 6.6, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  A3_LOW: {x: -5.0, y: 6.6, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  A3_HIGH: {x: -5.0, y: 6.6, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  A4_LOW: {x: 5.0, y: 6.6, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  A4_HIGH: {x: 5.0, y: 6.6, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  A5_LOW: {x: 8.0, y: 6.6, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  A5_HIGH: {x: 8.0, y: 6.6, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  A6_LOW: {x: 11.0, y: 6.6, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  A6_HIGH: {x: 11.0, y: 6.6, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  B1_LOW: {x: -11.0, y: 8.0, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  B1_HIGH: {x: -11.0, y: 8.0, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  B2_LOW: {x: -8.0, y: 8.0, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  B2_HIGH: {x: -8.0, y: 8.0, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  B3_LOW: {x: -5.0, y: 8.0, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  B3_HIGH: {x: -5.0, y: 8.0, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  B4_LOW: {x: 5.0, y: 8.0, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  B4_HIGH: {x: 5.0, y: 8.0, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  B5_LOW: {x: 8.0, y: 8.0, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  B5_HIGH: {x: 8.0, y: 8.0, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  B6_LOW: {x: 11.0, y: 8.0, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  B6_HIGH: {x: 11.0, y: 8.0, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  C1_LOW: {x: -11.0, y: 15.5, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  C1_HIGH: {x: -11.0, y: 15.5, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  C2_LOW: {x: -8.0, y: 15.5, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  C2_HIGH: {x: -8.0, y: 15.5, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  C3_LOW: {x: -5.0, y: 15.5, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  C3_HIGH: {x: -5.0, y: 15.5, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  C4_LOW: {x: 5.0, y: 15.5, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  C4_HIGH: {x: 5.0, y: 15.5, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  C5_LOW: {x: 8.0, y: 15.5, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  C5_HIGH: {x: 8.0, y: 15.5, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  C6_LOW: {x: 11.0, y: 15.5, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  C6_HIGH: {x: 11.0, y: 15.5, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  D1_LOW: {x: -11.0, y: 16.9, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  D1_HIGH: {x: -11.0, y: 16.9, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  D2_LOW: {x: -8.0, y: 16.9, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  D2_HIGH: {x: -8.0, y: 16.9, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  D3_LOW: {x: -5.0, y: 16.9, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  D3_HIGH: {x: -5.0, y: 16.9, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  D4_LOW: {x: 5.0, y: 16.9, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  D4_HIGH: {x: 5.0, y: 16.9, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  D5_LOW: {x: 8.0, y: 16.9, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  D5_HIGH: {x: 8.0, y: 16.9, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  D6_LOW: {x: 11.0, y: 16.9, yaw: 1.5708, surface_height: 0.30, face_offset: 0.5}
+  D6_HIGH: {x: 11.0, y: 16.9, yaw: 1.5708, surface_height: 1.30, face_offset: 0.5}
+  E1_LOW: {x: -12.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  E1_HIGH: {x: -12.6, y: 24.4, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  E2_LOW: {x: -9.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  E2_HIGH: {x: -9.6, y: 24.4, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  E3_LOW: {x: -6.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  E3_HIGH: {x: -6.6, y: 24.4, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  E4_LOW: {x: -3.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  E4_HIGH: {x: -3.6, y: 24.4, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  E5_LOW: {x: 3.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  E5_HIGH: {x: 3.6, y: 24.4, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  E6_LOW: {x: 6.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  E6_HIGH: {x: 6.6, y: 24.4, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  E7_LOW: {x: 9.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  E7_HIGH: {x: 9.6, y: 24.4, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  E8_LOW: {x: 12.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  E8_HIGH: {x: 12.6, y: 24.4, yaw: -1.5708, surface_height: 1.30, face_offset: 0.5}
+  OUT_1: {x: 3.6, y: -6.3, yaw: 1.5708, surface_height: 0.25, face_offset: 0.5}
+  OUT_2: {x: 6.6, y: -6.3, yaw: 1.5708, surface_height: 0.25, face_offset: 0.5}
+  OUT_3: {x: 9.6, y: -6.3, yaw: 1.5708, surface_height: 0.25, face_offset: 0.5}
+  OUT_4: {x: 12.6, y: -6.3, yaw: 1.5708, surface_height: 0.25, face_offset: 0.5}
+  SHELF_BIG_W: {x: -0.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+  SHELF_BIG_E: {x: 0.6, y: 24.4, yaw: -1.5708, surface_height: 0.30, face_offset: 0.5}
+
+# Transfer stations of a handover: a place on the floor that is a pickup and a
+# destination at the same time. A box of a mission reaches one with `via:`
+# (warehouse_mission_big_handover.yaml, docs/handover_mission_plan.md).
+transfers:
+  TRANSFER_1: {x: -12.0, y: 3.0, yaw: -1.5708}
+  TRANSFER_2: {x: -9.0, y: 3.0, yaw: -1.5708}
+
+boxes:
+  - {id: BOX_N, destination: A2_LOW, pickup: IN_1}
+  - {id: BOX_O, destination: C5_HIGH, pickup: IN_2}
+  - {id: BOX_P, destination: B1_LOW, pickup: IN_3}
+  - {id: BOX_Q, destination: E6_LOW, pickup: IN_4}

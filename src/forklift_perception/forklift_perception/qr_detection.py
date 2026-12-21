@@ -43,6 +43,8 @@ class QrDetector:
         self.min_side_px = min_side_px
         self.crop_margin = crop_margin
         self.upscale_below_px = upscale_below_px
+        self._calls = 0                 # frames without a symbol in the full image
+        self._hot = 0                   # frames in which the part search runs on every frame
 
     def detect(self, gray):
         if gray.ndim != 2:
@@ -66,10 +68,40 @@ class QrDetector:
             ok, points = False, None
         if ok and points is not None and len(points):
             return [p.reshape(4, 2).astype(np.float32) for p in points]
-        ok, points = self.detector.detect(gray)
+        try:
+            ok, points = self.detector.detect(gray)
+        except cv2.error:               # OpenCV raises it for some images (convexHull): not fatal
+            ok, points = False, None
         if ok and points is not None:
             return [points.reshape(4, 2).astype(np.float32)]
-        return []
+        return self._locate_in_tiles(gray)
+
+    def _locate_in_tiles(self, gray):
+        """
+        Search four overlapping parts of the image: upper, lower, left and right.
+
+        The OpenCV locator often finds nothing if two symbols are in the image: one above the
+        other (the loads on two levels of a rack) or side by side (two loads in a row). Each
+        symbol is found alone in a part. The corners are in image coordinates.
+        """
+        # The part search costs about 20 ms. When nothing was found in the last frames, it runs
+        # on every third frame (a load is in the view for seconds). After a find, on every frame.
+        self._calls += 1
+        if self._hot <= 0 and (self._calls - 1) % 3:
+            return []
+        h, w = gray.shape
+        tiles = ((0, int(0.62 * h), 0, w), (int(0.38 * h), h, 0, w),
+                 (0, h, 0, int(0.62 * w)), (0, h, int(0.38 * w), w))
+        found = []
+        for y0, y1, x0, x1 in tiles:
+            try:
+                ok, points = self.detector.detect(gray[y0:y1, x0:x1])
+            except cv2.error:
+                continue
+            if ok and points is not None:
+                found.append(points.reshape(4, 2).astype(np.float32) + np.float32([x0, y0]))
+        self._hot = 10 if found else self._hot - 1
+        return found
 
     def _decode_crop(self, gray, cand):
         """Decode one symbol from a crop around it. Correct the corners from the crop result."""

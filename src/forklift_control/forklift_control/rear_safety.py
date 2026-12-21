@@ -12,6 +12,7 @@ mission manager and the fleet coordinator use this status. Thus, they can identi
 "blocked behind" from other failures.
 """
 
+import dataclasses
 import math
 import signal
 
@@ -21,9 +22,10 @@ from geometry_msgs.msg import TwistStamped
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import DurabilityPolicy, qos_profile_sensor_data, QoSProfile
 from rclpy.time import Time
 from sensor_msgs.msg import LaserScan
+from std_msgs.msg import Bool
 from tf2_ros import Buffer, TransformException, TransformListener
 
 
@@ -44,6 +46,14 @@ class RearSafety(Node):
                                        for k in defaults.__dataclass_fields__})
         prefix = p('frame_prefix', '')
         self.base_frame = prefix + 'base_footprint'
+        # A forklift that carries one load with another one has the partner beside it (1.1 to 1.2 m
+        # between the centres): its edge is at 0.62 to 0.70 m. The corridor is narrower then.
+        # The partner is also outside the swing check of a turn on the spot: the small
+        # corrections of the heading at the pickup were blocked by it (3 failed attempts).
+        self.joint_cfg = dataclasses.replace(
+            self.cfg, side_margin=float(p('joint_side_margin', 0.05)),
+            swing_ignore_beyond_y=float(p('joint_swing_ignore_beyond_y', 0.58)))
+        self.joint = False
         self.scan_timeout = p('scan_timeout', 0.5)
         self.cmd_timeout = p('cmd_timeout', 0.5)
         self.points = []
@@ -59,6 +69,9 @@ class RearSafety(Node):
         self.status_pub = self.create_publisher(SafetyStatus, 'safety/rear_status', 10)
         self.create_subscription(LaserScan, 'scan_rear', self._on_scan, qos_profile_sensor_data)
         self.create_subscription(TwistStamped, 'cmd_vel_in', self._on_cmd, 10)
+        self.create_subscription(
+            Bool, 'rear_safety/joint', self._on_joint,
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.create_timer(0.2, self._on_timer)
         self.status = SafetyStatus(state='FAULT', reason='no rear scan yet')
         self.get_logger().info(
@@ -81,13 +94,23 @@ class RearSafety(Node):
                                   msg.range_min, msg.range_max, self.sensor_pose)
         self.scan_time = self.now()
 
+    def _on_joint(self, msg):
+        if msg.data != self.joint:
+            self.get_logger().info('rear corridor: ' + ('narrow (carries a load with a partner)'
+                                                        if msg.data else 'normal'))
+        self.joint = msg.data
+
+    @property
+    def active_cfg(self):
+        return self.joint_cfg if self.joint else self.cfg
+
     def fresh(self):
         return self.scan_time is not None and self.now() - self.scan_time <= self.scan_timeout
 
     def _on_cmd(self, msg):
         self.last_cmd = self.now()
         v, w = msg.twist.linear.x, msg.twist.angular.z
-        d = decide(v, w, self.points, self.fresh(), self.stopped, self.cfg)
+        d = decide(v, w, self.points, self.fresh(), self.stopped, self.active_cfg)
         self.stopped = d.state == 'STOP'
         out = TwistStamped()
         out.header = msg.header
@@ -102,7 +125,7 @@ class RearSafety(Node):
         # When there are no commands, continue to report the
         # result that a reverse command would get.
         if self.last_cmd is None or self.now() - self.last_cmd > self.cmd_timeout:
-            d = decide(-0.05, 0.0, self.points, self.fresh(), self.stopped, self.cfg)
+            d = decide(-0.05, 0.0, self.points, self.fresh(), self.stopped, self.active_cfg)
             state = d.state if d.state in ('STOP', 'FAULT') else (
                 'WARN' if d.nearest < self.cfg.warn_distance else 'CLEAR')
             self.stopped = state == 'STOP'

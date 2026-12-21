@@ -44,7 +44,7 @@ from tf2_ros import Buffer, TransformListener
 MISSION = load_mission(default_mission_path())
 ROBOTS = {'forklift_1': (-6.0, 0.0), 'forklift_2': (5.0, 0.0)}
 HOME_YAW = {'forklift_1': 0.0, 'forklift_2': math.pi}
-MAX_LOAD_SPEED = 0.6
+MAX_LOAD_SPEED = 1.2          # m/s: fastest robot (Mecanum, 1.0) + margin; higher = teleport
 
 
 @pytest.mark.launch_test

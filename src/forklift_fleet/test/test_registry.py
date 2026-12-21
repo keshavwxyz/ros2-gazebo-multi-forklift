@@ -1,8 +1,8 @@
 """Task registry: lifecycle, ownership, duplicate claims, release and hold policy."""
 
 from forklift_fleet.registry import (ASSIGNED, AVAILABLE, DELIVERED, FAILED, HELD,
-                                     PICKED_UP, PICKUP_IN_PROGRESS, RESERVED, TaskRegistry,
-                                     TransitionError)
+                                     PENDING, PICKED_UP, PICKUP_IN_PROGRESS, RESERVED,
+                                     TaskRegistry, TransitionError)
 import pytest
 
 BOXES = [('BOX_A', 'PICK_01', 'SHELF_01'), ('BOX_B', 'PICK_02', 'SHELF_03'),
@@ -106,3 +106,77 @@ def test_finished_and_all_delivered():
 def test_unknown_box_claim_is_refused():
     granted, t, reason = reg().claim('BOX_Z', 'forklift_1')
     assert not granted and t is None and 'unknown' in reason
+
+
+# ---------------------------------------------------------------- handover (two legs)
+
+HANDOVER = [('BOX_R', 'PICK_A1_HIGH', 'TRANSFER_1', 1, 2),
+            ('BOX_R', 'TRANSFER_1', 'OUT_1', 2, 2),
+            ('BOX_S', 'PICK_A2_HIGH', 'TRANSFER_2', 1, 2),
+            ('BOX_S', 'TRANSFER_2', 'OUT_2', 2, 2)]
+
+
+def handover():
+    return TaskRegistry(HANDOVER, max_attempts=2)
+
+
+def test_a_box_with_two_legs_has_one_task_for_each_leg():
+    r = handover()
+    assert [t.task_id for t in r.legs_of('BOX_R')] == ['task_BOX_R_L1', 'task_BOX_R_L2']
+    first, second = r.legs_of('BOX_R')
+    assert (first.leg, first.final, first.successor) == (1, False, 'task_BOX_R_L2')
+    assert (second.leg, second.final, second.predecessor) == (2, True, 'task_BOX_R_L1')
+
+
+def test_the_second_leg_waits_until_the_load_is_at_the_station():
+    r = handover()
+    assert r.tasks['task_BOX_R_L2'].state == PENDING
+    assert [t.task_id for t in r.unassigned()] == ['task_BOX_R_L1', 'task_BOX_S_L1']
+    granted, _, reason = r.claim('BOX_R', 'forklift_2')         # by_box gives the first leg
+    assert granted and r.tasks['task_BOX_R_L1'].owner == 'forklift_2'
+    r.tasks['task_BOX_R_L1'].state = DELIVERED                  # without the unlock
+    granted, _, reason = r.claim('BOX_R', 'forklift_1')
+    assert not granted and 'waits for task_BOX_R_L1' in reason
+
+
+def test_a_delivered_first_leg_releases_the_second_one():
+    r = handover()
+    r.claim('BOX_R', 'forklift_1')
+    r.advance('task_BOX_R_L1', DELIVERED, 'forklift_1', 'placed at the station')
+    second = r.tasks['task_BOX_R_L2']
+    assert second.state == AVAILABLE and 'handover' in second.last_confirmed
+    assert not r.box_delivered('BOX_R') and not r.finished()
+    granted, t, _ = r.claim('BOX_R', 'forklift_2')
+    assert granted and t.task_id == 'task_BOX_R_L2'
+    r.advance(t.task_id, DELIVERED, 'forklift_2', 'placed at the ramp')
+    assert r.box_delivered('BOX_R') and r.delivered_boxes() == ['BOX_R']
+
+
+def test_a_failed_first_leg_fails_the_second_one():
+    r = handover()
+    r.claim('BOX_R', 'forklift_1')
+    for _ in range(2):                              # max_attempts: the second one fails the task
+        r.release('task_BOX_R_L1', 'forklift_1', 'BOX_NOT_VISIBLE')
+        if r.tasks['task_BOX_R_L1'].state == AVAILABLE:
+            r.claim('BOX_R', 'forklift_1')
+    assert r.tasks['task_BOX_R_L1'].state == FAILED
+    assert r.tasks['task_BOX_R_L2'].state == FAILED
+    assert 'task_BOX_R_L1 failed' in r.tasks['task_BOX_R_L2'].failure_reason
+    assert not r.box_delivered('BOX_R') and not r.all_delivered()
+
+
+def test_a_held_first_leg_holds_the_second_one():
+    r = handover()
+    r.claim('BOX_S', 'forklift_1')
+    r.advance('task_BOX_S_L1', PICKED_UP, 'forklift_1')
+    r.hold('task_BOX_S_L1', 'robot lost with the load on its forks')
+    assert r.tasks['task_BOX_S_L2'].state == HELD
+    assert r.station_of('BOX_S') == 'TRANSFER_2' and r.station_of('BOX_R') == 'TRANSFER_1'
+
+
+def test_a_retry_of_the_first_leg_keeps_the_second_one_waiting():
+    r = handover()
+    r.claim('BOX_R', 'forklift_1')
+    r.release('task_BOX_R_L1', 'forklift_1', 'navigation failed')
+    assert r.tasks['task_BOX_R_L1'].state == AVAILABLE
+    assert r.tasks['task_BOX_R_L2'].state == PENDING

@@ -130,6 +130,6 @@ def test_moving_mass_of_the_real_robot():
         from forklift_description.urdf_kinematics import generate_urdf
     except ImportError:
         pytest.skip('forklift_description not available')
-    # carriage 60 kg + 2 forks x 25 kg: this agrees with the
-    # 1079.1 N that Gazebo gives with empty forks
-    assert moving_mass_from_urdf(generate_urdf(), 'fork_lift_joint') == pytest.approx(110.0)
+    # carriage 60 kg + 2 forks x 25 kg + the camera on the carriage (0.1 kg): this agrees with
+    # the 1079.1 N that Gazebo gives with empty forks (1 N difference for the camera)
+    assert moving_mass_from_urdf(generate_urdf(), 'fork_lift_joint') == pytest.approx(110.1)

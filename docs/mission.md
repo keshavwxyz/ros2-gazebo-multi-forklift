@@ -2,7 +2,8 @@
 
 `forklift_task_manager` does the full autonomous mission. It identifies each box from its QR
 code, moves the box to the destination that the code gives, and then moves the robot back to
-home.
+home. The commands below start one robot with the default mission (`sim.launch.py`). For two
+robots and the other missions, refer to "Missions of the fleet launch" below.
 
 ```bash
 source scripts/env.sh && source install/setup.bash
@@ -30,7 +31,7 @@ Each mission writes a JSON record (states, results, QR tasks, deliveries, failur
 | Navigation | Nav2 | travel between staging poses; no task logic |
 
 The state machine does no I/O. Thus unit tests can simulate the results and check each
-transition and each recovery path (`test/test_mission_fsm.py`, 24 tests). This includes paths
+transition and each recovery path (`test/test_mission_fsm.py`, 27 tests). This includes paths
 that are difficult to cause in Gazebo.
 
 ## States
@@ -104,8 +105,72 @@ In each completed run:
 * The destinations came from the decoded QR payloads (BOX_A→SHELF_01, BOX_B→SHELF_03,
   BOX_C→SHELF_02).
 * Each box was level (tilt 0.0°) at z = 0.250 m on its platform.
-* The maximum box speed was 0.46 m/s (robot limit 0.4 m/s; no teleport).
+* The maximum box speed was 0.46 m/s (robot limit then 0.4 m/s; no teleport).
 * A pause during travel stopped the robot (0.000 m/s) in 4 s, and the resume continued the
   same leg.
 
-The JSON mission records are in `~/.ros/forklift_missions/`.
+The JSON mission records are in `~/.ros/forklift_missions/`. These runs used the Nav2 speed of
+0.4 m/s. The current speed is 1.0 m/s (refer to [navigation.md](navigation.md)).
+
+## Missions of the fleet launch
+
+`multi_sim.launch.py` starts one `mission_manager` for each robot (namespace `forklift_1`,
+`forklift_2`, for example `/forklift_1/mission/run`) and a fleet coordinator. With
+`start_mission:=true`, the coordinator starts the fleet mission. You can also send a goal to
+`/fleet/run` (`RunMission`). The record of each robot is in `~/.ros/forklift_missions/<namespace>/`.
+
+The argument `mission:=` selects the mission file in `forklift_task_manager/config`. The launch
+sets the environment variable `FORKLIFT_MISSION_FILE`.
+
+| `mission:=` | File | Content |
+|---|---|---|
+| `default` | `warehouse_mission.yaml` | the three boxes of this document |
+| `racks` | `warehouse_mission_racks.yaml` | three boxes to the two-level racks ([racks.md](racks.md)) |
+| `racks_pick`, `racks_east` | `warehouse_mission_racks_pick.yaml`, `warehouse_mission_racks_east.yaml` | pickup from a rack deck, east rack ([racks.md](racks.md)) |
+| `carry` | `warehouse_mission_carry.yaml` | two robots carry one big load ([two_robot_carry.md](two_robot_carry.md)) |
+| `big`, `big_out`, `big_carry` | `warehouse_mission_big*.yaml` | the big hall, with `world:=big` ([adding_places_and_maps.md](adding_places_and_maps.md)) |
+| `big_handover` | `warehouse_mission_big_handover.yaml` | the pallet handover: two legs for each box ([handover_mission_plan.md](handover_mission_plan.md)) |
+| `big_handover_solo` | `warehouse_mission_big_handover_solo.yaml` | the same pallets without a station: the baseline of the comparison |
+| `heavy` | `warehouse_mission_heavy.yaml` | the default boxes, but BOX_C weighs 200 kg: only forklift_1 (500 kg) may take it |
+
+### The mass of a box
+
+Every box has the mass `load.mass` (30 kg), unless the box gives its own `mass` (kg, > 0):
+
+```yaml
+boxes:
+  - {id: BOX_C, destination: SHELF_02, pickup: PICK_01, mass: 200}
+```
+
+The fleet coordinator gives the allocator the mass of each box (`MissionConfig.box_mass()`), so a
+box heavier than the `max_load_kg` of a robot (`fleet.yaml`: 500 kg and 150 kg) is never given to
+that robot. A box with its own mass also has its own Gazebo model with that mass
+(`MissionConfig.load_model()`, for example `qr_load_box_c_200kg`), and the lift check after a
+pickup expects the mass of the box. The other missions keep the 30 kg models.
+
+### Handover: a box with two legs
+
+A box can name a transfer station:
+
+```yaml
+transfers:                     # places of the hall: on the floor, a pickup *and* a destination
+  TRANSFER_1: {x: -12.0, y: 3.0, yaw: -1.5708}
+boxes:
+  - {id: BOX_R, destination: OUT_1, pickup: PICK_A1_HIGH, via: TRANSFER_1}
+```
+
+`via` splits the work in two legs: `pickup -> station` and `station -> destination`. The QR
+label still names the **final** destination (`BOX_R:OUT_1`), so the identity check is the same
+on both legs, and a label that names a station is refused.
+
+The fleet coordinator gives each leg to a robot of its own and sends the number of the leg with
+the goal (`RunMission.leg`: 1 or 2). It sends the second leg only after the camera of the first
+robot has verified the pallet at the station. `leg: 0`, the default of a goal that you send by
+hand, means "the whole trip": the robot drives from the pickup to the destination and ignores
+the station. The mission manager drives to the station on leg 1 (`leg_destination()`), and the
+pickup skill gets the place of the leg in `PickupLoad.pickup_id`.
+
+The argument `world:=default|open|columns` selects the world and the map. The `carry` mission
+needs `world:=open` or `world:=columns` ([gazebo_setup.md](gazebo_setup.md)). In a joint carry,
+the failure code `PARTNER_FAILED` (the other robot failed) is a temporary failure: both robots
+try again together.

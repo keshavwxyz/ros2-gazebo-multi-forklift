@@ -15,6 +15,11 @@ The SLAM map frame starts at the start pose of the robot. The start pose is the 
 that the operator knows: (-6, 0, 0) in the world frame.
 
   scripts/build_map.py [-o src/forklift_navigation/maps/warehouse]
+  scripts/build_map.py --world big -o src/forklift_navigation/maps/warehouse_big
+
+--world selects the loop of the hall (ROUTES). The mapping bringup must use the same world, for
+example: ros2 launch forklift_bringup sim.launch.py mode:=mapping spawn_loads:=false
+world:=$(ros2 pkg prefix forklift_simulation)/share/forklift_simulation/worlds/warehouse_big.sdf
 """
 
 import argparse
@@ -31,8 +36,17 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 import yaml
 
 START = (-6.0, 0.0, 0.0)                      # the mapping run starts from this world pose
-# The loop goes through the south aisle (y = -2) and the north aisle (y = +2), in the world frame.
-ROUTE = [(-6.0, -2.0), (5.0, -2.0), (5.0, 2.0), (-6.0, 2.0), (-6.0, -2.0), (-3.0, -2.0)]
+# The loop of each hall, in the world frame. It must start near START and let the LiDAR see all
+# walls and platform fronts.
+ROUTES = {
+    # normal hall (16 x 12 m): the south aisle (y = -2) and the north aisle (y = +2)
+    'default': [(-6.0, -2.0), (5.0, -2.0), (5.0, 2.0), (-6.0, 2.0), (-6.0, -2.0), (-3.0, -2.0)],
+    # big hall (30 x 32 m, make_big_world.py): the open floor (y = 1.5), the two aisles
+    # (y = 11.75 and 20.65, 3.25 m from the rack faces) and the 8.2 m middle gaps (x = 0)
+    'big': [(-6.0, 1.5), (0.0, 1.5), (0.0, 20.65), (12.0, 20.65), (-12.0, 20.65), (0.0, 20.65),
+            (0.0, 11.75), (12.0, 11.75), (-12.0, 11.75), (0.0, 11.75), (0.0, 1.5), (12.0, 1.5),
+            (-12.0, 1.5), (-3.0, 1.5)],
+}
 
 
 def world_to_odom(x, y):
@@ -45,7 +59,10 @@ def world_to_odom(x, y):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     parser.add_argument('-o', '--output', default='src/forklift_navigation/maps/warehouse')
+    parser.add_argument('--world', default='default', choices=sorted(ROUTES),
+                        help='the hall to map (the loop of the robot)')
     args = parser.parse_args()
+    route = ROUTES[args.world]
     if START[2] != 0.0:
         sys.exit('origin alignment below assumes a start yaw of 0')
 
@@ -63,11 +80,11 @@ def main():
         sys.exit('no /odometry/filtered or /map: is the mapping bringup running?')
     driver = Driver(node)
 
-    for i, (x, y) in enumerate(ROUTE):
-        nx, ny = ROUTE[i + 1] if i + 1 < len(ROUTE) else (x + 1.0, y)
+    for i, (x, y) in enumerate(route):
+        nx, ny = route[i + 1] if i + 1 < len(route) else (x + 1.0, y)
         yaw = math.atan2(ny - y, nx - x)              # at the end of a leg, turn to the next leg
         ox, oy = world_to_odom(x, y)
-        print(f'leg {i + 1}/{len(ROUTE)}: -> world ({x:+.1f}, {y:+.1f})', flush=True)
+        print(f'leg {i + 1}/{len(route)}: -> world ({x:+.1f}, {y:+.1f})', flush=True)
         goto_pose_odom(node, driver, lambda: latest['odom'], (ox, oy, yaw - START[2]),
                        pos_tol=0.10, yaw_tol=0.05, timeout=180.0)
     spin_for(node, 5.0)                              # last map update and loop closure

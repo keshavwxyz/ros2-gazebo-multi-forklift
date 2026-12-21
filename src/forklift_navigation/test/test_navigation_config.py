@@ -12,8 +12,9 @@ import pathlib
 
 import cv2
 from forklift_description.urdf_kinematics import generate_urdf, Model
-from forklift_navigation.footprint import (circumscribed_radius, contains, edge_distance,
-                                           load_footprints, parse_nav2_string, self_hit_mask)
+from forklift_navigation.footprint import (circle_footprint, circumscribed_radius, contains,
+                                           edge_distance, load_footprints, parse_nav2_string,
+                                           self_hit_mask)
 from forklift_task_manager.mission_config import load_mission
 import numpy as np
 import pytest
@@ -72,9 +73,31 @@ def test_local_costmap_starts_with_unloaded_footprint():
                                FOOTPRINTS['unloaded'])
 
 
-def test_global_planner_radius_covers_chassis_half_width():
+def test_global_planner_circle_covers_chassis_half_width():
+    # the global costmap starts with the 16-sided polygon of a circle (inscribed radius 0.66 m)
     half_width = max(abs(FOOTPRINTS['unloaded'][:, 1]))
-    assert costmap('global_costmap')['robot_radius'] >= half_width + 0.05
+    poly = parse_nav2_string(costmap('global_costmap')['footprint'])
+    assert 'robot_radius' not in costmap('global_costmap')     # a radius would hide the polygon
+    np.testing.assert_allclose(poly, circle_footprint(0.66), atol=1e-3)
+    assert 0.66 >= half_width + 0.05
+
+
+def test_the_formation_planner_is_configured_and_forward_only():
+    planner = ros('planner_server')
+    assert planner['planner_plugins'] == ['GridBased', 'Formation']
+    formation = planner['Formation']
+    assert formation['plugin'] == 'nav2_smac_planner::SmacPlannerHybrid'
+    assert formation['motion_model_for_search'] == 'DUBIN'   # a loaded forklift does not back up
+    assert formation['minimum_turning_radius'] >= 1.0
+    assert planner['GridBased']['plugin'] == 'nav2_smac_planner::SmacPlanner2D'
+
+
+def test_circle_footprint_has_the_inscribed_radius():
+    poly = circle_footprint(0.66)
+    assert len(poly) == 16
+    # distance from the centre to the middle of each edge = the inscribed radius
+    mid = (poly + np.roll(poly, -1, axis=0)) / 2.0
+    np.testing.assert_allclose(np.hypot(mid[:, 0], mid[:, 1]), 0.66, atol=1e-9)
 
 
 def test_fork_tip_offset_matches_robot_geometry():
@@ -127,7 +150,10 @@ def test_all_scan_consumers_use_the_filtered_scan():
 def test_speed_limits_respect_tip_over_and_reverse_limits():
     vs = ros('velocity_smoother')
     assert abs(vs['max_decel'][0]) <= 0.5          # limit from the tip-over analysis
-    assert vs['max_velocity'][0] <= 0.5
+    # braking 0.5 m/s^2: 1.0 m from 1.0 m/s; the collision monitor looks 1.2 s (1.2 m) ahead
+    assert vs['max_velocity'][0] <= 1.0
+    assert vs['max_velocity'][0] * ros('collision_monitor')['FootprintApproach'][
+        'time_before_collision'] >= vs['max_velocity'][0] ** 2 / (2 * abs(vs['max_decel'][0]))
     # the rear is not visible: only slow reverse motion
     assert vs['min_velocity'][0] >= -0.2
     assert ros('controller_server')['FollowPath']['allow_reversing'] is False
@@ -164,6 +190,8 @@ def occupied_near(x, y, radius=0.1):
     ('west wall', -8.0, 0.0), ('east wall', 8.0, -4.0), ('south wall', 0.0, -6.0),
     ('north wall', -6.0, 6.0), ('column west face', -1.65, 0.0), ('column east face', 1.65, 0.0),
     ('platform SHELF_02 front', 0.0, 4.8), ('east rack front', 6.8, 0.0),
+    ('north rack west front', -5.2, 4.8), ('north rack east front', 5.2, 4.8),
+    ('north rack west side', -5.9, 5.4), ('north rack east side', 5.9, 5.4),
 ])
 def test_map_aligned_with_world(name, x, y):
     """The known world structure is in the map, near (10 cm) its world position."""

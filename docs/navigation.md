@@ -2,8 +2,9 @@
 
 Status: **complete and verified in Gazebo**. The system makes the map with slam_toolbox. It uses
 AMCL on the saved map for localization. Nav2 moves the robot to all six staging poses, goes
-around obstacles, does recovery behaviors and uses a footprint that changes with the load. All
-these functions have automated tests (`test_sim_navigation.py`).
+around obstacles, does recovery behaviors and uses a footprint that changes with the load. During
+the joint carry of two forklifts, the planner `Formation` plans for the shape of the whole
+formation. All these functions have automated tests (`test_sim_navigation.py`).
 
 ## Modes and transform authority
 
@@ -21,10 +22,12 @@ TF and that slam_toolbox does not.
 flowchart LR
   SCAN["/scan"] --> FILT["scan_footprint_filter<br/>(self-hits -> NaN)"] --> SF["/scan_filtered"]
   SF --> AMCL & SLAM["slam_toolbox"] & LC["local costmap"] & GC["global costmap"] & CM["collision_monitor"]
-  BT["bt_navigator"] --> PL["planner_server<br/>Smac 2D, r = 0.66 m"] & CS["controller_server<br/>Regulated Pure Pursuit"]
+  SR["/scan_rear"] --> LC & GC
+  BT["bt_navigator"] --> PL["planner_server<br/>GridBased: Smac 2D, r = 0.66 m<br/>Formation: Smac Hybrid (carry)"] & CS["controller_server<br/>Regulated Pure Pursuit"]
   CS -->|cmd_vel_nav| VS["velocity_smoother"] -->|cmd_vel_smoothed| CM -->|/cmd_vel/nav| MUX["twist_mux"]
   BS["behavior_server<br/>spin, backup, wait"] -->|cmd_vel_nav| VS
   FM["footprint_manager<br/>/navigation/set_load_state"] -->|footprint| LC -->|published_footprint| CM
+  FM -->|global_costmap/footprint| GC
 ```
 
 ## 1. Mapping procedure (repeatable)
@@ -45,8 +48,15 @@ colcon build --packages-select forklift_navigation
    navigation goals.
 
 The run took 2 min 11 s. The result is 321 × 242 cells at 0.05 m. The map in the repository
-passes the alignment checks: the walls, columns, platform fronts and rack front are all in
-10 cm of their world positions.
+passes the alignment checks: the walls, columns, the SHELF_02 front, the east rack front and
+the two north racks are all in 10 cm of their world positions. The outlines of the two north
+racks were drawn into the image after the mapping run (refer to [racks.md](racks.md)).
+
+The repository has three maps: `warehouse.{pgm,yaml}` (default world),
+`warehouse_open.{pgm,yaml}` and `warehouse_columns.{pgm,yaml}`. The script
+`src/forklift_simulation/scripts/make_open_world.py` makes the last two from `warehouse.pgm`.
+`multi_sim.launch.py world:=<name>` starts the world and the map with the same name.
+`sim.launch.py` (one robot) always uses `maps/warehouse.yaml`.
 
 **Why the map does not include the loads:** the loads move during the mission. If they were in
 the map, the map would show obstacles at the pickups that are not there, and it would not show
@@ -55,32 +65,55 @@ the loads at the shelves. The obstacle layers find the loads during operation.
 ## 2. Localization (navigation mode)
 AMCL uses the differential motion model, the likelihood-field laser model, 500–2000 particles
 and `/scan_filtered`. The initial pose is the start pose that the operator knows (the spawn
-pose, from `sim.launch.py`). This is the same as "2D Pose Estimate" in RViz. AMCL does not use
-ground truth.
+pose, from `sim.launch.py`; for `multi_sim.launch.py`, the home pose of each robot in
+`fleet.yaml`). This is the same as "2D Pose Estimate" in RViz. AMCL does not use ground truth.
 
 ## 3. Nav2 configuration for this forklift
 * **Kinematics:** differential drive that turns in position. Regulated Pure Pursuit with
   `use_rotate_to_heading` (first turn, then move), `allow_reversing: false` (the front LiDAR
-  cannot see behind the robot), 0.4 m/s, collision check of the full footprint along the path.
-* **Planner:** Smac 2D on a global costmap. This costmap shows the robot as a circle of
-  r = 0.66 m (the widest part of the footprint and 5 cm). Thus the paths stay away from
-  obstacles on the sides. The footprint checks of the controller and the turn clearance at the
-  staging poses (verified offline against the map) cover the long axis.
+  cannot see behind the robot), 1.0 m/s (`desired_linear_vel`, was 0.8 until 2026-12-13), collision check of the full
+  footprint along the path. For a box of a **joint load** the mission node limits Nav2 to 80 % of this
+  (`joint_navigation_speed_percent`, topic `speed_limit`, removed for any other box): at the full
+  speed the leader stopped 10 cm / 4 deg off its staging pose and its camera could not decode the
+  QR code (`BOX_NOT_VISIBLE`, most `carry` runs without people); at the old speeds 10 of 10 worked.
+  The same 80 % limit (`loaded_navigation_speed_percent`) applies while a robot **carries** a
+  load (between a pickup and the placement of the box): in the big hall, one load fell from
+  the forks on a long drive at the full speed (1 of 4 runs), and the 80 % limit costs only about
+  10 to 20 % of the time (249 to 292 s, against 232 to 266 s at the full speed and 444 s at the old speeds). The standard and the high-lift robot use these values. The Mecanum
+  robot gets its own limits and the MPPI controller with the Omni motion model (1.3 m/s) from the
+  `navigation:` section of `forklift_mecanum.yaml` (refer to [robot_model.md](robot_model.md)).
+* **Planner `GridBased`** (default): Smac 2D on a global costmap. This costmap has a 16-sided
+  polygon as footprint (inscribed radius 0.66 m). The radius is the widest part of the
+  footprint (the drive-wheel spheres, 0.61 m) plus 5 cm. Smac 2D sees the polygon as a circle. Thus the
+  paths stay away from obstacles on the sides. The footprint checks of the controller and the
+  turn clearance at the staging poses (verified offline against the map) cover the long axis.
+* **Planner `Formation`** (joint carry): `SmacPlannerHybrid`, DUBIN motion model (forward only),
+  minimum turning radius 1.2 m. It checks the footprint polygon of the costmap at each heading.
+  While two forklifts carry one load, `footprint_manager` publishes the polygon of the whole
+  formation (the robot, the load and the partner beside it) to `global_costmap/footprint`. After
+  the release, it publishes the circle again. The mission manager of the leader selects the
+  planner with the topic `planner_selector` (the default BT has a `PlannerSelector`). Refer to
+  [two_robot_carry.md](two_robot_carry.md).
 * **Footprint (forks and load):** concave polygons in `config/footprints.yaml`. They cover the
   chassis, the drive-wheel collision spheres (±0.61 m locally), the mast and the 1.0 m forks. A
   test projects each URDF collision primitive and makes sure that it is 2 cm or more inside the
   polygon. The *loaded* polygon makes the fork section wider to cover a 0.8 m pallet.
   `footprint_manager` changes the footprint of the local costmap on `/navigation/set_load_state`
-  (std_srvs/SetBool). The collision monitor and the scan filter use the same footprint.
+  (std_srvs/SetBool). For a joint load, it uses the side of the partner from the topic
+  `navigation/joint_side`. The collision monitor and the scan filter use the same footprint.
+  The Mecanum robot has its own file, `config/footprints_mecanum.yaml` (wider rear section).
 * **LiDAR self-filter:** when the forks are down, the fork shanks give returns of 0.17–0.19 m
   at ±61°, in the footprint. Without the filter, the collision monitor would always see a
   collision, and SLAM/AMCL would add the robot to the map. `scan_footprint_filter` sets the
   returns in the current footprint (+5 cm) to NaN.
-* **Safety chain:** velocity smoother (≤ 0.4 m/s, deceleration 0.5 m/s², the limit from the
-  tip-over analysis), then collision monitor (footprint "approach", 1.2 s horizon), then
+* **Safety chain:** velocity smoother (≤ 1.0 m/s, acceleration 1.0 m/s², deceleration 0.5 m/s², the limit from the
+  tip-over analysis; the braking distance from 1.0 m/s is 1.0 m, the collision monitor looks 1.2 m ahead), then collision monitor (footprint "approach", 1.2 s horizon), then
   twist_mux (the e-stop has a higher priority than Nav2).
 * **The local costmap includes the static map.** Thus the recoveries that move to the rear
   (BackUp 0.30 m) know about the walls in the blind rear sector of the front LiDAR.
+* **Rear LiDAR and peers in the costmaps.** Both costmaps use `/scan_rear` as a second
+  observation source. A robot of the fleet also gets the topic `fleet/peer_obstacles` (outlines
+  of the other robots) in both costmaps (`add_peer_obstacles` in `robot.launch.py`).
 * **Recoveries:** the default Nav2 BT (clear costmaps, spin, wait, back up; 6 retries).
 * **Lifecycle bringup:** `forklift_navigation/lifecycle_starter`, not `nav2_lifecycle_manager`.
   In one full-suite run, the AMCL reply to `configure` was lost
@@ -88,7 +121,13 @@ ground truth.
   Jazzy lifecycle manager has no timeout and no retry. Thus localization did not become active.
   The starter reads the state of each node again after each request and tries again. A lost
   reply does not stop it. The starter does not use Nav2 bond monitoring. To restart nodes,
-  start the launch again.
+  start the launch again. A node is ACTIVE only after two reads in a row (0.5 s apart), and a
+  node that is not ACTIVE after `stall_timeout` (30 s) makes the starter examine the nodes
+  before it again. Reason: in one big-hall launch (2026-12-18), the starter read
+  "controller_server: active" 3 s after the start, but that node never configured; then
+  `bt_navigator` could not find `follow_path` and was activated again every 10 s, and the mission
+  did not start (1500 s). The cause of the wrong answer is not known (a wrong or old service
+  response is the probable reason).
 
 ## 4. Staging poses
 The mission configuration gives the staging poses (`MissionConfig.pickup_staging /
@@ -99,8 +138,12 @@ fork tips are 0.8 m in front of the pallet front.
 |---|---|---|---|
 | BOX_A / BOX_B / BOX_C pickups | −3.0 / 0.0 / 3.0 | −2.02 | −90° |
 | SHELF_01 / SHELF_02 / SHELF_03 | −3.0 / 0.0 / 3.0 | 2.72 | +90° |
+| RACK_W_* / PICK_RACK_W_* and RACK_E_* / PICK_RACK_E_* (two-level racks) | −5.2 / 5.2 | 2.72 | +90° |
 
 ## 5. Verified results (Gazebo, `test_sim_navigation.py`; last configuration, 3 runs)
+
+These runs used the earlier Nav2 settings (0.4 m/s, goal tolerance 0.08 m / 0.06 rad). The
+current settings are 1.0 m/s and 0.15 m / 0.15 rad.
 
 | Check | Result |
 |---|---|
@@ -113,10 +156,12 @@ fork tips are 0.8 m in front of the pallet front.
 | Dynamic obstacle (0.7 m crate on the path) | the LiDAR saw it, Nav2 made a new path around it, the robot got to the goal, no contact |
 | Goal that the robot cannot reach (in a column) | ABORTED after 16 recovery attempts, no collision |
 
-Offline tests (`forklift_navigation/test/test_navigation_config.py`, 34 tests): footprints
-against the URDF and the pallet dimensions, self-filter geometry, stamped command chain, speed
-limits, frames, map alignment, clear aisles, no loads in the map, and turn space at each
-staging pose.
+Offline tests (`forklift_navigation/test/test_navigation_config.py`, 44 tests): footprints
+against the URDF and the pallet dimensions, the global costmap polygon, the `Formation` planner
+configuration, self-filter geometry, stamped command chain, speed limits, frames, map alignment,
+clear aisles, no loads in the map, and turn space at each staging pose. Other tests in the
+package: `test_robot_type_footprints.py` (15 tests, Mecanum footprints),
+`test_joint_footprint.py` (8 tests, formation polygon) and `test_lifecycle_starter.py` (6 tests).
 
 ### Localization spikes: the cause was the EKF, not AMCL
 Full-suite runs showed temporary localization errors of 16–19 cm at home during the first
@@ -163,12 +208,13 @@ do not respawn: a restarted AMCL does not know the robot pose. Thus that crash m
 visible. The tests show a recovered Nav2 crash as a WARNING line.
 
 ## Limitations
-* **The staging accuracy is approximately 10 cm** (goal tolerance and AMCL error). This is
+* **The staging accuracy is approximately 15 cm** (goal tolerance 0.15 m and AMCL error). This is
   sufficient to see the QR code (perception range 2.25–4.25 m), but not to insert the forks.
   The camera-guided approach removes this error.
 * **Rear blind area for Nav2:** Nav2 reverses only with the 0.30 m BackUp of the BT at
-  0.15 m/s, and checks it only against the static map. The rear LiDAR and `rear_safety` guard
-  this motion (refer to [multi_robot_coordination.md](multi_robot_coordination.md#rear-lidar)).
+  0.15 m/s. It checks this motion against the static map and the rear LiDAR scan (both costmaps
+  use `/scan_rear`). The rear LiDAR and `rear_safety` also guard this motion (refer to
+  [multi_robot_coordination.md](multi_robot_coordination.md#rear-lidar)).
 * **The planner circle is conservative:** the planner thinks that passages narrower than
   1.32 m are blocked, but the real chassis is 0.92 m wide. The warehouse aisles are
   approximately 4 m wide.
@@ -181,4 +227,7 @@ visible. The tests show a recovered Nav2 crash as a WARNING line.
   above) goes directly into the map pose.
 * **The spin recovery needs approximately 1.5 m of turn space** around the drive axle. The
   aisles have this space. The collision checks of the behavior server guard the other areas.
+* **People:** Nav2 sees a person only as a LiDAR obstacle. The fleet coordinator keeps the robots
+  away from people (person layer, refer to
+  [multi_robot_coordination.md](multi_robot_coordination.md)).
 * **Only Gazebo:** the map, the tuning and the times are simulation results.
